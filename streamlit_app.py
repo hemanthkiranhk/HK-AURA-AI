@@ -1,4 +1,5 @@
-
+import streamlit as st
+from object_detection import detect_objects
 import streamlit as st
 import cv2
 import tempfile
