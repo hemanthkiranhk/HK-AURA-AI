@@ -1272,34 +1272,249 @@ else:
 
             with details_col:
 
-                st.metric(
-                    "Similarity Score",
-                    f"{similarity:.4f}"
-                )
 
-                st.metric(
-                    "Score on 0–100 scale",
-                    f"{similarity * 100:.2f}"
-                )
+# ==================================================
+# 14. SEMANTIC VISUAL SEARCH - STRICT MATCH MODE
+# ==================================================
 
-                st.write("**Video**")
-                st.write(video_name)
+st.divider()
 
-                st.write("**Timestamp**")
-                st.write(f"{timestamp} seconds")
+st.header("Semantic Visual Search")
 
-                st.write("**Search Rank**")
-                st.write(
-                    f"{rank} of {len(ranked_results)}"
-                )
+st.write(
+    "Search sampled video frames using natural-language descriptions."
+)
 
-        st.markdown("---")
+if not SEMANTIC_AVAILABLE:
 
-    elif st.session_state.get("semantic_results") == []:
+    st.warning("Semantic search module is unavailable.")
+    st.caption(str(SEMANTIC_ERROR))
 
-        st.info(
-            "Enter a description and run a search to display matching frames."
+elif not st.session_state["semantic_frames"]:
+
+    st.info(
+        "Upload and analyse videos first to enable semantic search."
+    )
+
+else:
+
+    semantic_query = st.text_input(
+        "Describe what you want to find",
+        placeholder="Example: a person standing near a car",
+        key="semantic_query"
+    )
+
+    col1, col2 = st.columns(2)
+
+    with col1:
+
+        top_k = st.slider(
+            "Maximum candidate results",
+            min_value=1,
+            max_value=10,
+            value=10,
+            key="semantic_top_k"
         )
+
+    with col2:
+
+        similarity_threshold = st.slider(
+            "Minimum similarity threshold",
+            min_value=0.10,
+            max_value=0.35,
+            value=0.21,
+            step=0.01,
+            key="semantic_threshold"
+        )
+
+    st.caption(
+        "Strict Match Mode filters out results below the selected "
+        "similarity threshold. Similarity is not a probability."
+    )
+
+    if st.button(
+        "Search Video Frames",
+        type="primary",
+        use_container_width=True
+    ):
+
+        if not semantic_query.strip():
+
+            st.warning("Enter a search description first.")
+
+        else:
+
+            try:
+
+                with st.spinner(
+                    "Searching and ranking video frames..."
+                ):
+
+                    semantic_results = search_video_frames(
+                        semantic_query.strip(),
+                        st.session_state["semantic_frames"],
+                        top_k=top_k
+                    )
+
+                st.session_state["semantic_results"] = (
+                    semantic_results
+                )
+
+                st.session_state["semantic_last_query"] = (
+                    semantic_query.strip()
+                )
+
+            except Exception as error:
+
+                st.session_state["semantic_results"] = []
+
+                st.error(
+                    f"Semantic search failed: {error}"
+                )
+
+    # --------------------------------------------------
+    # STRICT MATCH FILTER
+    # --------------------------------------------------
+
+    results = st.session_state.get(
+        "semantic_results",
+        []
+    )
+
+    if results:
+
+        ranked_results = sorted(
+            results,
+            key=lambda item: float(
+                item.get("similarity", 0)
+            ),
+            reverse=True
+        )
+
+        strong_matches = [
+            item for item in ranked_results
+            if float(item.get("similarity", 0))
+            >= similarity_threshold
+        ]
+
+        st.divider()
+
+        st.subheader("Visual Search Results Gallery")
+
+        st.metric(
+            "Strong Matches",
+            len(strong_matches)
+        )
+
+        st.caption(
+            f"Minimum similarity: {similarity_threshold:.2f}"
+        )
+
+        if strong_matches:
+
+            st.success(
+                f"Showing {len(strong_matches)} strong match(es)."
+            )
+
+            for index, result in enumerate(strong_matches):
+
+                rank = index + 1
+
+                similarity = float(
+                    result.get("similarity", 0)
+                )
+
+                with st.container(border=True):
+
+                    if rank == 1:
+                        st.subheader("🏆 BEST MATCH")
+                    else:
+                        st.subheader(f"Match #{rank}")
+
+                    image_col, details_col = st.columns([1.4, 1])
+
+                    with image_col:
+
+                        frame_image = result.get("image")
+
+                        if frame_image is not None:
+
+                            st.image(
+                                frame_image,
+                                caption=f"Rank #{rank}",
+                                use_container_width=True
+                            )
+
+                        else:
+
+                            st.warning(
+                                "Preview image unavailable."
+                            )
+
+                    with details_col:
+
+                        st.metric(
+                            "Similarity Score",
+                            f"{similarity:.4f}"
+                        )
+
+                        st.metric(
+                            "Score on 0–100 scale",
+                            f"{similarity * 100:.2f}"
+                        )
+
+                        st.write("**Video**")
+                        st.write(
+                            result.get("video", "Unknown video")
+                        )
+
+                        st.write("**Timestamp**")
+                        st.write(
+                            f'{result.get("timestamp", 0)} seconds'
+                        )
+
+                        st.write("**Search Rank**")
+                        st.write(
+                            f"{rank} of {len(strong_matches)}"
+                        )
+
+                        if result.get("verification_status"):
+                            st.write(
+                                "**Verification:** "
+                                + result["verification_status"]
+                            )
+
+                        if result.get("verified_objects"):
+                            st.write(
+                                "**Detected objects:** "
+                                + ", ".join(
+                                    result["verified_objects"]
+                                )
+                            )
+
+            rejected_count = (
+                len(ranked_results) - len(strong_matches)
+            )
+
+            if rejected_count:
+                st.info(
+                    f"{rejected_count} weaker candidate(s) "
+                    "were filtered out."
+                )
+
+        else:
+
+            st.warning(
+                "No strong matches found. "
+                "Try a different description or adjust the threshold."
+            )
+
+    elif st.session_state.get("semantic_last_query"):
+
+        st.warning(
+            "No matching frames were returned by the search model."
+        )
+        
 
 
 # ==================================================
