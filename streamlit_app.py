@@ -33,6 +33,17 @@ st.set_page_config(
     initial_sidebar_state="expanded"
 )
 
+from visual_theme import apply_theme, render_brand_header
+
+from ui_components import (
+    render_section_header,
+    render_status,
+    render_info_card,
+    render_metric_cards,
+    render_empty_state,
+    render_image_caption
+)
+
 # ==================================================
 # 2. AI MODULES
 # ==================================================
