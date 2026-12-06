@@ -68,15 +68,22 @@ if uploaded_file is not None:
                             frame_number
                         )
                         annotated_frame, detected_objects = detect_objects(frame)
+                        st.subheader("AI Object Detection")
+                        st.image(
+                            annotated_frame,
+                            caption="AI detected objects",
+                            use_container_width=True
+                        )
+                        st.write("Detected objects:", 
+                        detected_objects)
+                        
+                            
+                        
 
-st.subheader("AI Object Detection")
-st.image(
-    annotated_frame,
-    caption="AI detected objects",
-    use_container_width=True
-)
 
-st.write("Detected objects:", detected_objects)
+
+    
+
 
                         success, frame = video.read()
 
