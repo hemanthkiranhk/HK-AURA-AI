@@ -68,7 +68,7 @@ if uploaded_file is not None:
                 st.write("Frames per second:", round(fps, 2))
 
                 if total_frames > 0:
-                    interval = max(1, total_frames // 5)
+                    interval = max(1, int(fps))
                     extracted = 0
 
                     st.subheader("Extracted Frames")
@@ -137,9 +137,7 @@ if uploaded_file is not None:
                             )
 
                         extracted += 1
-
-                        if extracted >= 5:
-                            break
+                        
 
                     st.success(
                         f"Successfully extracted {extracted} frames."
