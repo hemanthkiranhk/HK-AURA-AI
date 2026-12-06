@@ -407,7 +407,9 @@ if "aura_rows" in st.session_state:
             )
 
             st.bar_chart(
-                timeline.set_index("Timestamp")
+                timeline,
+                x="Timestamp",
+                y="Detections"
             )
 
         else:
