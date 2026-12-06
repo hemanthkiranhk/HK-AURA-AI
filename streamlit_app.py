@@ -70,7 +70,6 @@ DESCRIPTION = (
 # ==================================================
 
 def annotate_frame(frame, detections):
-
     annotated = frame.copy()
 
     for item in detections:
@@ -108,7 +107,6 @@ def annotate_frame(frame, detections):
 
 
 def resize_frame(frame, max_width=640):
-
     height, width = frame.shape[:2]
 
     if width <= max_width:
@@ -124,12 +122,12 @@ def resize_frame(frame, max_width=640):
         interpolation=cv2.INTER_AREA
     )
 
+
 # ==================================================
 # 5. PDF REPORT GENERATOR
 # ==================================================
 
 def create_pdf(data, summary):
-
     buffer = BytesIO()
 
     document = SimpleDocTemplate(
@@ -285,7 +283,6 @@ def create_pdf(data, summary):
     ]]
 
     for _, row in summary.iterrows():
-
         summary_data.append([
             Paragraph(
                 html.escape(str(row["Object"])),
@@ -331,7 +328,6 @@ def create_pdf(data, summary):
     ]]
 
     for _, row in data.iterrows():
-
         records.append([
             Paragraph(
                 html.escape(str(row["Video"])),
@@ -367,7 +363,6 @@ def create_pdf(data, summary):
     elements.append(records_table)
 
     def add_footer(canvas, doc):
-
         canvas.saveState()
 
         page_width, _ = landscape(A4)
@@ -410,6 +405,7 @@ def create_pdf(data, summary):
 
     return buffer.getvalue()
 
+
 # ==================================================
 # 6. SESSION STATE
 # ==================================================
@@ -419,13 +415,14 @@ DEFAULT_STATE = {
     "aura_frames": [],
     "semantic_frames": [],
     "semantic_results": [],
+    "semantic_last_query": "",
     "analysis_meta": {}
 }
 
 for key, value in DEFAULT_STATE.items():
-
     if key not in st.session_state:
-        st.session_state[key] = value
+        st.session_state[key] = value.copy() if isinstance(value, (list, dict)) else value
+
 
 # ==================================================
 # 7. HEADER
@@ -443,12 +440,12 @@ st.caption(
 
 st.divider()
 
+
 # ==================================================
 # 8. SIDEBAR
 # ==================================================
 
 with st.sidebar:
-
     st.title(APP_NAME)
 
     st.caption(TAGLINE)
@@ -470,6 +467,7 @@ with st.sidebar:
         "Use footage you have permission to analyse."
     )
 
+
 # ==================================================
 # 9. AI STATUS
 # ==================================================
@@ -477,7 +475,6 @@ with st.sidebar:
 st.header("Visual Search Dashboard")
 
 if not AI_AVAILABLE:
-
     st.error(
         "AI detection module could not be loaded."
     )
@@ -491,16 +488,15 @@ st.success(
 )
 
 if SEMANTIC_AVAILABLE:
-
     st.success(
         "Semantic search module is available."
     )
-
 else:
-
     st.warning(
         "Semantic search is currently unavailable."
     )
+    st.caption(str(SEMANTIC_ERROR))
+
 
 # ==================================================
 # 10. VIDEO UPLOAD
@@ -516,10 +512,10 @@ uploaded_files = st.file_uploader(
 )
 
 if uploaded_files:
-
     st.info(
         f"{len(uploaded_files)} video(s) selected."
     )
+
 
 # ==================================================
 # 11. ANALYSIS SETTINGS
@@ -530,7 +526,6 @@ st.subheader("Analysis Settings")
 col1, col2, col3 = st.columns(3)
 
 with col1:
-
     confidence = st.slider(
         "Detection confidence",
         min_value=0.10,
@@ -540,7 +535,6 @@ with col1:
     )
 
 with col2:
-
     sample_rate = st.slider(
         "Frames analysed per second",
         min_value=1,
@@ -549,7 +543,6 @@ with col2:
     )
 
 with col3:
-
     max_frames = st.number_input(
         "Maximum frames per video",
         min_value=10,
@@ -558,18 +551,17 @@ with col3:
         step=10
     )
 
+
 # ==================================================
 # 12. VIDEO ANALYSIS
 # ==================================================
 
 if uploaded_files:
-
     if st.button(
         "Start Visual Analysis",
         type="primary",
         use_container_width=True
     ):
-
         all_rows = []
         matching_frames = []
         semantic_frames = []
@@ -580,7 +572,6 @@ if uploaded_files:
         completed_videos = 0
 
         for video_index, uploaded in enumerate(uploaded_files):
-
             temp_path = None
             video = None
 
@@ -590,7 +581,6 @@ if uploaded_files:
             )
 
             try:
-
                 extension = os.path.splitext(
                     uploaded.name
                 )[1].lower()
@@ -602,21 +592,17 @@ if uploaded_files:
                     delete=False,
                     suffix=extension
                 ) as temp_file:
-
                     temp_file.write(
                         uploaded.getbuffer()
                     )
-
                     temp_path = temp_file.name
 
                 video = cv2.VideoCapture(temp_path)
 
                 if not video.isOpened():
-
                     st.warning(
                         f"Could not open {uploaded.name}."
                     )
-
                     continue
 
                 total_frames = int(
@@ -626,11 +612,9 @@ if uploaded_files:
                 fps = video.get(cv2.CAP_PROP_FPS)
 
                 if fps <= 0 or total_frames <= 0:
-
                     st.warning(
                         f"Invalid video information: {uploaded.name}"
                     )
-
                     continue
 
                 duration = total_frames / fps
@@ -656,7 +640,6 @@ if uploaded_files:
                     continue
 
                 for frame_index, frame_number in enumerate(frame_numbers):
-
                     video.set(
                         cv2.CAP_PROP_POS_FRAMES,
                         frame_number
@@ -700,7 +683,6 @@ if uploaded_files:
                     unique_objects = {}
 
                     for item in detections:
-
                         label = str(item["object"])
                         score = float(item["confidence"])
 
@@ -708,13 +690,11 @@ if uploaded_files:
                             label not in unique_objects
                             or score > unique_objects[label]
                         ):
-
                             unique_objects[label] = score
 
                     frame_objects = []
 
                     for label, score in unique_objects.items():
-
                         all_rows.append({
                             "Video": uploaded.name,
                             "Timestamp": timestamp,
@@ -726,7 +706,6 @@ if uploaded_files:
                         frame_objects.append(label)
 
                     if frame_objects:
-
                         matching_frames.append({
                             "video": uploaded.name,
                             "timestamp": timestamp,
@@ -751,13 +730,11 @@ if uploaded_files:
                 )
 
             except Exception as error:
-
                 st.error(
                     f"Error processing {uploaded.name}: {error}"
                 )
 
             finally:
-
                 if video is not None:
                     video.release()
 
@@ -768,6 +745,7 @@ if uploaded_files:
         st.session_state["aura_frames"] = matching_frames
         st.session_state["semantic_frames"] = semantic_frames
         st.session_state["semantic_results"] = []
+        st.session_state["semantic_last_query"] = ""
 
         st.session_state["analysis_meta"] = {
             "completed_videos": completed_videos,
@@ -787,25 +765,20 @@ if uploaded_files:
         )
 
         if all_rows:
-
             st.success(
                 f"Recorded {len(all_rows)} object observations."
             )
-
         else:
-
             st.warning(
                 "No objects were detected. "
                 "You can still try semantic search on sampled frames."
     )
-
     
 # ==================================================
 # 13. OBJECT SEARCH AND DASHBOARD
 # ==================================================
 
 if st.session_state["aura_rows"]:
-
     results_df = pd.DataFrame(
         st.session_state["aura_rows"]
     )
@@ -876,7 +849,6 @@ if st.session_state["aura_rows"]:
     filtered = results_df.copy()
 
     if search.strip():
-
         filtered = filtered[
             filtered["Object"].str.contains(
                 search.strip(),
@@ -886,7 +858,6 @@ if st.session_state["aura_rows"]:
         ]
 
     if selected_video != "All Videos":
-
         filtered = filtered[
             filtered["Video"] == selected_video
         ]
@@ -905,16 +876,13 @@ if st.session_state["aura_rows"]:
         hide_index=True
     )
 
-    # --------------------------------------------------
     # OBJECT FREQUENCY
-    # --------------------------------------------------
 
     st.divider()
 
     st.subheader("Object Frequency Analysis")
 
     if not filtered.empty:
-
         frequency = (
             filtered.groupby("Object")
             .size()
@@ -928,23 +896,18 @@ if st.session_state["aura_rows"]:
         st.bar_chart(
             frequency.set_index("Object")
         )
-
     else:
-
         st.info(
             "No observations match the selected filters."
         )
 
-    # --------------------------------------------------
     # CONFIDENCE ANALYSIS
-    # --------------------------------------------------
 
     st.divider()
 
     st.subheader("Detection Confidence Analysis")
 
     if not filtered.empty:
-
         confidence_summary = (
             filtered.groupby("Object")["Confidence"]
             .mean()
@@ -958,23 +921,18 @@ if st.session_state["aura_rows"]:
         st.bar_chart(
             confidence_summary.set_index("Object")
         )
-
     else:
-
         st.info(
             "No confidence data available for the selected filters."
         )
 
-    # --------------------------------------------------
     # VIDEO SUMMARY
-    # --------------------------------------------------
 
     st.divider()
 
     st.subheader("Video-wise Analysis")
 
     if not filtered.empty:
-
         video_summary = (
             filtered.groupby("Video")
             .agg(
@@ -990,16 +948,12 @@ if st.session_state["aura_rows"]:
             use_container_width=True,
             hide_index=True
         )
-
     else:
-
         st.info(
             "No video summary available."
         )
 
-    # --------------------------------------------------
     # DETECTION FRAME GALLERY
-    # --------------------------------------------------
 
     st.divider()
 
@@ -1008,7 +962,6 @@ if st.session_state["aura_rows"]:
     gallery = st.session_state["aura_frames"]
 
     if gallery:
-
         gallery_count = min(
             len(gallery),
             12
@@ -1019,16 +972,13 @@ if st.session_state["aura_rows"]:
         )
 
         for start in range(0, gallery_count, 3):
-
             cols = st.columns(3)
 
             for col, item in zip(
                 cols,
                 gallery[start:start + 3]
             ):
-
                 with col:
-
                     st.image(
                         item["image"],
                         use_container_width=True
@@ -1043,16 +993,12 @@ if st.session_state["aura_rows"]:
                         "Objects: "
                         + ", ".join(item["objects"])
                     )
-
     else:
-
         st.info(
             "No detection frames available."
         )
 
-    # --------------------------------------------------
     # DOWNLOAD REPORTS
-    # --------------------------------------------------
 
     st.divider()
 
@@ -1071,7 +1017,6 @@ if st.session_state["aura_rows"]:
     )
 
     if not filtered.empty:
-
         report_summary = (
             filtered.groupby("Object")
             .size()
@@ -1083,7 +1028,6 @@ if st.session_state["aura_rows"]:
         )
 
         try:
-
             pdf_data = create_pdf(
                 filtered,
                 report_summary
@@ -1098,179 +1042,9 @@ if st.session_state["aura_rows"]:
             )
 
         except Exception as error:
-
             st.error(
                 f"PDF generation failed: {error}"
             )
-
-
-# ==================================================
-# 14. SEMANTIC VISUAL SEARCH
-# ==================================================
-
-st.divider()
-
-st.header("Semantic Visual Search")
-
-st.write(
-    "Search sampled video frames using a natural-language description."
-)
-
-if not SEMANTIC_AVAILABLE:
-
-    st.warning(
-        "Semantic search module is unavailable."
-    )
-
-    st.caption(
-        str(SEMANTIC_ERROR)
-    )
-
-elif not st.session_state["semantic_frames"]:
-
-    st.info(
-        "Upload and analyse videos first to enable semantic search."
-    )
-
-else:
-
-    semantic_query = st.text_input(
-        "Describe what you want to find",
-        placeholder="Example: a person riding a bicycle",
-        key="semantic_query"
-    )
-
-    top_k = st.slider(
-        "Number of search results",
-        min_value=1,
-        max_value=10,
-        value=5,
-        key="semantic_top_k"
-    )
-
-    if st.button(
-        "Search Video Frames",
-        type="primary",
-        use_container_width=True
-    ):
-
-        if not semantic_query.strip():
-
-            st.warning(
-                "Enter a search description first."
-            )
-
-        else:
-
-            try:
-
-                with st.spinner(
-                    "Loading AI semantic model and searching frames..."
-                ):
-
-                    semantic_results = search_video_frames(
-                        semantic_query.strip(),
-                        st.session_state["semantic_frames"],
-                        top_k=top_k
-                    )
-
-                st.session_state["semantic_results"] = (
-                    semantic_results
-                )
-
-            except Exception as error:
-
-                st.session_state["semantic_results"] = []
-
-                st.error(
-                    f"Semantic search failed: {error}"
-                )
-
-    # --------------------------------------------------
-    # RANKED VISUAL SEARCH RESULTS GALLERY
-    # --------------------------------------------------
-
-    results = st.session_state.get(
-        "semantic_results",
-        []
-    )
-
-    if results:
-
-        ranked_results = sorted(
-            results,
-            key=lambda item: float(
-                item.get("similarity", 0)
-            ),
-            reverse=True
-        )
-
-        st.divider()
-
-        st.subheader("Visual Search Results Gallery")
-
-        st.success(
-            f"Found {len(ranked_results)} matching frame(s)."
-        )
-
-        st.caption(
-            "Results are ranked by CLIP similarity. "
-            "Similarity scores are ranking signals, not probabilities."
-        )
-
-        for index, result in enumerate(ranked_results):
-
-            rank = index + 1
-
-            similarity = float(
-                result.get("similarity", 0)
-            )
-
-            video_name = result.get(
-                "video",
-                "Unknown video"
-            )
-
-            timestamp = result.get(
-                "timestamp",
-                "Unknown"
-            )
-
-            frame_image = result.get("image")
-
-            st.markdown("---")
-
-            if rank == 1:
-
-                st.subheader("🏆 BEST MATCH")
-
-            else:
-
-                st.subheader(
-                    f"Match #{rank}"
-                )
-
-            image_col, details_col = st.columns(
-                [1.4, 1]
-            )
-
-            with image_col:
-
-                if frame_image is not None:
-
-                    st.image(
-                        frame_image,
-                        caption=f"Rank #{rank} — Matching frame",
-                        use_container_width=True
-                    )
-
-                else:
-
-                    st.warning(
-                        "Preview image is unavailable."
-                    )
-
-            with details_col:
 
 
 # ==================================================
@@ -1286,18 +1060,20 @@ st.write(
 )
 
 if not SEMANTIC_AVAILABLE:
+    st.warning(
+        "Semantic search module is unavailable."
+    )
 
-    st.warning("Semantic search module is unavailable.")
-    st.caption(str(SEMANTIC_ERROR))
+    st.caption(
+        str(SEMANTIC_ERROR)
+    )
 
 elif not st.session_state["semantic_frames"]:
-
     st.info(
         "Upload and analyse videos first to enable semantic search."
     )
 
 else:
-
     semantic_query = st.text_input(
         "Describe what you want to find",
         placeholder="Example: a person standing near a car",
@@ -1307,7 +1083,6 @@ else:
     col1, col2 = st.columns(2)
 
     with col1:
-
         top_k = st.slider(
             "Maximum candidate results",
             min_value=1,
@@ -1317,7 +1092,6 @@ else:
         )
 
     with col2:
-
         similarity_threshold = st.slider(
             "Minimum similarity threshold",
             min_value=0.10,
@@ -1328,8 +1102,9 @@ else:
         )
 
     st.caption(
-        "Strict Match Mode filters out results below the selected "
-        "similarity threshold. Similarity is not a probability."
+        "Strict Match Mode filters candidates below your selected "
+        "similarity threshold. Similarity is a ranking signal, "
+        "not a probability or proof that a frame matches."
     )
 
     if st.button(
@@ -1337,19 +1112,15 @@ else:
         type="primary",
         use_container_width=True
     ):
-
         if not semantic_query.strip():
-
-            st.warning("Enter a search description first.")
-
+            st.warning(
+                "Enter a search description first."
+            )
         else:
-
             try:
-
                 with st.spinner(
                     "Searching and ranking video frames..."
                 ):
-
                     semantic_results = search_video_frames(
                         semantic_query.strip(),
                         st.session_state["semantic_frames"],
@@ -1365,16 +1136,16 @@ else:
                 )
 
             except Exception as error:
-
                 st.session_state["semantic_results"] = []
+                st.session_state["semantic_last_query"] = (
+                    semantic_query.strip()
+                )
 
                 st.error(
                     f"Semantic search failed: {error}"
                 )
 
-    # --------------------------------------------------
     # STRICT MATCH FILTER
-    # --------------------------------------------------
 
     results = st.session_state.get(
         "semantic_results",
@@ -1382,7 +1153,6 @@ else:
     )
 
     if results:
-
         ranked_results = sorted(
             results,
             key=lambda item: float(
@@ -1401,8 +1171,14 @@ else:
 
         st.subheader("Visual Search Results Gallery")
 
+        if st.session_state.get("semantic_last_query"):
+            st.caption(
+                "Search: "
+                + st.session_state["semantic_last_query"]
+            )
+
         st.metric(
-            "Strong Matches",
+            "Candidates passing threshold",
             len(strong_matches)
         )
 
@@ -1411,48 +1187,52 @@ else:
         )
 
         if strong_matches:
-
             st.success(
-                f"Showing {len(strong_matches)} strong match(es)."
+                f"Showing {len(strong_matches)} candidate frame(s)."
             )
 
             for index, result in enumerate(strong_matches):
-
                 rank = index + 1
 
                 similarity = float(
                     result.get("similarity", 0)
                 )
 
-                with st.container(border=True):
+                video_name = result.get(
+                    "video",
+                    "Unknown video"
+                )
 
+                timestamp = result.get(
+                    "timestamp",
+                    "Unknown"
+                )
+
+                frame_image = result.get("image")
+
+                with st.container(border=True):
                     if rank == 1:
-                        st.subheader("🏆 BEST MATCH")
+                        st.subheader("🏆 BEST RANKED MATCH")
                     else:
                         st.subheader(f"Match #{rank}")
 
-                    image_col, details_col = st.columns([1.4, 1])
+                    image_col, details_col = st.columns(
+                        [1.4, 1]
+                    )
 
                     with image_col:
-
-                        frame_image = result.get("image")
-
                         if frame_image is not None:
-
                             st.image(
                                 frame_image,
-                                caption=f"Rank #{rank}",
+                                caption=f"Rank #{rank} — Matching frame",
                                 use_container_width=True
                             )
-
                         else:
-
                             st.warning(
-                                "Preview image unavailable."
+                                "Preview image is unavailable."
                             )
 
                     with details_col:
-
                         st.metric(
                             "Similarity Score",
                             f"{similarity:.4f}"
@@ -1464,14 +1244,10 @@ else:
                         )
 
                         st.write("**Video**")
-                        st.write(
-                            result.get("video", "Unknown video")
-                        )
+                        st.write(video_name)
 
                         st.write("**Timestamp**")
-                        st.write(
-                            f'{result.get("timestamp", 0)} seconds'
-                        )
+                        st.write(f"{timestamp} seconds")
 
                         st.write("**Search Rank**")
                         st.write(
@@ -1480,8 +1256,8 @@ else:
 
                         if result.get("verification_status"):
                             st.write(
-                                "**Verification:** "
-                                + result["verification_status"]
+                                "**Object verification:** "
+                                + str(result["verification_status"])
                             )
 
                         if result.get("verified_objects"):
@@ -1498,23 +1274,20 @@ else:
 
             if rejected_count:
                 st.info(
-                    f"{rejected_count} weaker candidate(s) "
-                    "were filtered out."
+                    f"{rejected_count} candidate(s) were filtered "
+                    "out because they were below the threshold."
                 )
 
         else:
-
             st.warning(
-                "No strong matches found. "
+                "No candidates passed the selected threshold. "
                 "Try a different description or adjust the threshold."
             )
 
     elif st.session_state.get("semantic_last_query"):
-
         st.warning(
             "No matching frames were returned by the search model."
         )
-        
 
 
 # ==================================================
@@ -1522,7 +1295,6 @@ else:
 # ==================================================
 
 if st.session_state["analysis_meta"]:
-
     st.divider()
 
     st.subheader("Analysis Session Information")
@@ -1547,9 +1319,7 @@ if st.session_state["analysis_meta"]:
     )
 
     if meta.get("completed_at"):
-
         try:
-
             completed_time = datetime.fromisoformat(
                 meta["completed_at"]
             )
@@ -1572,7 +1342,6 @@ if st.session_state["analysis_meta"]:
 st.divider()
 
 with st.expander("Reset Analysis"):
-
     st.warning(
         "This clears the current analysis results from the app session."
     )
@@ -1581,9 +1350,12 @@ with st.expander("Reset Analysis"):
         "Clear All Analysis Results",
         type="secondary"
     ):
-
         for key, value in DEFAULT_STATE.items():
-            st.session_state[key] = value
+            st.session_state[key] = (
+                value.copy()
+                if isinstance(value, (list, dict))
+                else value
+            )
 
         st.rerun()
 
@@ -1607,6 +1379,5 @@ st.caption(
 st.caption(
     "Session time: "
     + datetime.now().strftime("%d %b %Y, %I:%M %p")
-        )
-
-    
+    )
+            
