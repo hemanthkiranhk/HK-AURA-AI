@@ -557,7 +557,7 @@ with col3:
         value=120,
         step=10
     )
-    
+
 # ==================================================
 # 12. VIDEO ANALYSIS
 # ==================================================
@@ -797,9 +797,9 @@ if uploaded_files:
             st.warning(
                 "No objects were detected. "
                 "You can still try semantic search on sampled frames."
-            )
+    )
 
-
+    
 # ==================================================
 # 13. OBJECT SEARCH AND DASHBOARD
 # ==================================================
@@ -1144,12 +1144,14 @@ else:
         "Number of search results",
         min_value=1,
         max_value=10,
-        value=5
+        value=5,
+        key="semantic_top_k"
     )
 
     if st.button(
         "Search Video Frames",
-        type="primary"
+        type="primary",
+        use_container_width=True
     ):
 
         if not semantic_query.strip():
@@ -1178,34 +1180,125 @@ else:
 
             except Exception as error:
 
+                st.session_state["semantic_results"] = []
+
                 st.error(
                     f"Semantic search failed: {error}"
                 )
 
-    for result in st.session_state.get(
+    # --------------------------------------------------
+    # RANKED VISUAL SEARCH RESULTS GALLERY
+    # --------------------------------------------------
+
+    results = st.session_state.get(
         "semantic_results",
         []
-    ):
+    )
+
+    if results:
+
+        ranked_results = sorted(
+            results,
+            key=lambda item: float(
+                item.get("similarity", 0)
+            ),
+            reverse=True
+        )
+
+        st.divider()
+
+        st.subheader("Visual Search Results Gallery")
+
+        st.success(
+            f"Found {len(ranked_results)} matching frame(s)."
+        )
+
+        st.caption(
+            "Results are ranked by CLIP similarity. "
+            "Similarity scores are ranking signals, not probabilities."
+        )
+
+        for index, result in enumerate(ranked_results):
+
+            rank = index + 1
+
+            similarity = float(
+                result.get("similarity", 0)
+            )
+
+            video_name = result.get(
+                "video",
+                "Unknown video"
+            )
+
+            timestamp = result.get(
+                "timestamp",
+                "Unknown"
+            )
+
+            frame_image = result.get("image")
+
+            st.markdown("---")
+
+            if rank == 1:
+
+                st.subheader("🏆 BEST MATCH")
+
+            else:
+
+                st.subheader(
+                    f"Match #{rank}"
+                )
+
+            image_col, details_col = st.columns(
+                [1.4, 1]
+            )
+
+            with image_col:
+
+                if frame_image is not None:
+
+                    st.image(
+                        frame_image,
+                        caption=f"Rank #{rank} — Matching frame",
+                        use_container_width=True
+                    )
+
+                else:
+
+                    st.warning(
+                        "Preview image is unavailable."
+                    )
+
+            with details_col:
+
+                st.metric(
+                    "Similarity Score",
+                    f"{similarity:.4f}"
+                )
+
+                st.metric(
+                    "Score on 0–100 scale",
+                    f"{similarity * 100:.2f}"
+                )
+
+                st.write("**Video**")
+                st.write(video_name)
+
+                st.write("**Timestamp**")
+                st.write(f"{timestamp} seconds")
+
+                st.write("**Search Rank**")
+                st.write(
+                    f"{rank} of {len(ranked_results)}"
+                )
 
         st.markdown("---")
 
-        st.write(
-            f'**Video:** {result["video"]}'
-        )
+    elif st.session_state.get("semantic_results") == []:
 
-        st.write(
-            f'**Timestamp:** {result["timestamp"]} seconds'
-        )
-
-        st.write(
-            "**Similarity score:** "
-            f'{float(result["similarity"]):.4f}'
-        )
-
-        st.image(
-            result["image"],
-            caption="Matching video frame",
-            use_container_width=True
+        st.info(
+            "Enter a description and run a search to display matching frames."
         )
 
 
@@ -1237,6 +1330,24 @@ if st.session_state["analysis_meta"]:
         "Sampled Frames",
         meta.get("sampled_frames", 0)
     )
+
+    if meta.get("completed_at"):
+
+        try:
+
+            completed_time = datetime.fromisoformat(
+                meta["completed_at"]
+            )
+
+            st.caption(
+                "Analysis completed: "
+                + completed_time.strftime(
+                    "%d %b %Y, %I:%M %p"
+                )
+            )
+
+        except (TypeError, ValueError):
+            pass
 
 
 # ==================================================
@@ -1282,3 +1393,5 @@ st.caption(
     "Session time: "
     + datetime.now().strftime("%d %b %Y, %I:%M %p")
         )
+
+    
