@@ -586,18 +586,31 @@ if "aura_rows" in st.session_state:
         if not filtered.empty:
 
             confidence_chart = filtered[
-                ["Video", "Timestamp", "Confidence"]
+                ["Timestamp", "Confidence"]
             ].copy()
 
-            confidence_chart = confidence_chart.sort_values(
-                ["Video", "Timestamp"]
+            confidence_chart["Timestamp"] = pd.to_numeric(
+                confidence_chart["Timestamp"],
+                errors="coerce"
             )
 
-            st.line_chart(
-                confidence_chart,
-                x="Timestamp",
-                y="Confidence",
-                color="Video"
+            confidence_chart["Confidence"] = pd.to_numeric(
+                confidence_chart["Confidence"],
+                errors="coerce"
+            )
+
+            confidence_chart = confidence_chart.dropna()
+
+            confidence_chart = (
+                confidence_chart.groupby("Timestamp")["Confidence"]
+                .mean()
+                .sort_index()
+            )
+
+            st.line_chart(confidence_chart)
+
+            st.caption(
+                "Confidence values range from 0 to 1."
             )
 
         else:
@@ -693,5 +706,4 @@ st.divider()
 st.caption(
     "HK AURA AI | Visual Search Dashboard | "
     "One Vision. One Intelligence."
-    )
-                            
+)
