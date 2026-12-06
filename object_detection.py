@@ -1,48 +1,78 @@
 
+import cv2
+import numpy as np
 from ultralytics import YOLO
-from collections import Counter
+from functools import lru_cache
 
-# Lightweight pretrained object detection model
-model = YOLO("yolov8n.pt")
+
+# ==========================================
+# HK AURA AI - OBJECT DETECTION ENGINE
+# ==========================================
+
+MODEL_NAME = "yolo11n.pt"
+
+
+@lru_cache(maxsize=1)
+def load_model():
+    """
+    Load and reuse the YOLO11 Nano model.
+    The model downloads automatically on first use.
+    """
+    return YOLO(MODEL_NAME)
 
 
 def detect_objects(frame, confidence=0.25):
     """
-    Detect general objects.
-    Individual person detection is excluded.
+    Detect general objects in an image frame.
+
+    Returns:
+        List of dictionaries containing:
+        object, confidence, box
     """
+
+    if frame is None:
+        return []
+
+    if not isinstance(frame, np.ndarray):
+        return []
+
+    if frame.size == 0:
+        return []
+
+    model = load_model()
 
     results = model.predict(
         source=frame,
-        conf=confidence,
-        verbose=False
+        conf=float(confidence),
+        verbose=False,
+        device="cpu"
     )
 
-    detected_objects = []
     detections = []
 
     for result in results:
+        if result.boxes is None:
+            continue
+
         for box in result.boxes:
-            class_id = int(box.cls[0])
-            label = model.names[class_id]
-            score = float(box.conf[0])
+            class_id = int(box.cls[0].item())
+            score = float(box.conf[0].item())
 
-            # Exclude person category
-            if label == "person":
-                continue
+            object_name = model.names.get(
+                class_id,
+                str(class_id)
+            )
 
-            detected_objects.append(label)
+            coordinates = box.xyxy[0].tolist()
 
             detections.append({
-                "object": label,
-                "confidence": round(score, 3)
+                "object": object_name,
+                "confidence": round(score, 4),
+                "box": [
+                    round(float(value), 2)
+                    for value in coordinates
+                ]
             })
 
-    annotated_frame = results[0].plot()
-
-    return annotated_frame, detections
-
-
-def summarize_objects(all_detections):
-    return dict(Counter(all_detections))
+    return detections
     
