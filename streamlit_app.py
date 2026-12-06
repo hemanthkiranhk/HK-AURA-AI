@@ -495,15 +495,13 @@ if "aura_rows" in st.session_state:
                 y="Confidence"
             )
             
-                y_min=0.0,
-                y_max=1.0
-            )
+                
+            st.line_chart(
                 confidence_chart,
                 x="Timestamp",
-                y="Confidence",
-                y_min=0.0,
-                y_max=1.0
+                y="Confidence"
             )
+        
 
 
         st.divider()
