@@ -3,27 +3,24 @@ import streamlit as st
 import cv2
 import tempfile
 import os
-import pandas as pd
 import html
+import pandas as pd
 
 from io import BytesIO
-
-from semantic_search import search_video_frames
+from collections import Counter
+from datetime import datetime
 
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4, landscape
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib.enums import TA_CENTER
 from reportlab.lib.units import mm
-
 from reportlab.platypus import (
     SimpleDocTemplate,
     Paragraph,
     Spacer,
     Table,
-    TableStyle,
-    PageBreak,
-    KeepTogether
+    TableStyle
 )
 
 
@@ -40,7 +37,7 @@ st.set_page_config(
 
 
 # ==================================================
-# 2. AI MODULE
+# 2. AI MODULES
 # ==================================================
 
 try:
@@ -50,9 +47,20 @@ try:
     AI_ERROR = None
 
 except Exception as error:
-
     AI_AVAILABLE = False
     AI_ERROR = str(error)
+
+
+# Semantic search is optional.
+try:
+    from semantic_search import search_video_frames
+
+    SEMANTIC_AVAILABLE = True
+    SEMANTIC_ERROR = None
+
+except Exception as error:
+    SEMANTIC_AVAILABLE = False
+    SEMANTIC_ERROR = str(error)
 
 
 # ==================================================
@@ -156,22 +164,12 @@ def create_pdf(data, summary):
 
     elements = []
 
-    # --------------------------------------------------
-    # REPORT HEADER
-    # --------------------------------------------------
-
     elements.append(
-        Paragraph(
-            APP_NAME,
-            title_style
-        )
+        Paragraph(APP_NAME, title_style)
     )
 
     elements.append(
-        Paragraph(
-            TAGLINE,
-            tagline_style
-        )
+        Paragraph(TAGLINE, tagline_style)
     )
 
     elements.append(
@@ -180,10 +178,6 @@ def create_pdf(data, summary):
             subtitle_style
         )
     )
-
-    # --------------------------------------------------
-    # REPORT OVERVIEW
-    # --------------------------------------------------
 
     total_records = len(data)
 
@@ -216,58 +210,19 @@ def create_pdf(data, summary):
     )
 
     overview_table.setStyle(TableStyle([
-        (
-            "BACKGROUND",
-            (0, 0),
-            (-1, 0),
-            colors.HexColor("#17365D")
-        ),
-        (
-            "TEXTCOLOR",
-            (0, 0),
-            (-1, 0),
-            colors.white
-        ),
-        (
-            "BACKGROUND",
-            (0, 1),
-            (-1, 1),
-            colors.HexColor("#EAF0F7")
-        ),
-        (
-            "GRID",
-            (0, 0),
-            (-1, -1),
-            0.5,
-            colors.grey
-        ),
-        (
-            "ALIGN",
-            (0, 0),
-            (-1, -1),
-            "CENTER"
-        ),
-        (
-            "FONTSIZE",
-            (0, 0),
-            (-1, -1),
-            10
-        ),
-        (
-            "PADDING",
-            (0, 0),
-            (-1, -1),
-            9
-        ),
+        ("BACKGROUND", (0, 0), (-1, 0),
+         colors.HexColor("#17365D")),
+        ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+        ("BACKGROUND", (0, 1), (-1, 1),
+         colors.HexColor("#EAF0F7")),
+        ("GRID", (0, 0), (-1, -1), 0.5, colors.grey),
+        ("ALIGN", (0, 0), (-1, -1), "CENTER"),
+        ("FONTSIZE", (0, 0), (-1, -1), 10),
+        ("PADDING", (0, 0), (-1, -1), 9),
     ]))
 
     elements.append(overview_table)
-
     elements.append(Spacer(1, 18))
-
-    # --------------------------------------------------
-    # OBJECT FREQUENCY SUMMARY
-    # --------------------------------------------------
 
     elements.append(
         Paragraph(
@@ -294,60 +249,23 @@ def create_pdf(data, summary):
     summary_table = Table(
         summary_data,
         colWidths=[350, 150],
-        repeatRows=1,
-        hAlign="LEFT"
+        repeatRows=1
     )
 
     summary_table.setStyle(TableStyle([
-        (
-            "BACKGROUND",
-            (0, 0),
-            (-1, 0),
-            colors.HexColor("#17365D")
-        ),
-        (
-            "GRID",
-            (0, 0),
-            (-1, -1),
-            0.5,
-            colors.HexColor("#B7C5D6")
-        ),
-        (
-            "ALIGN",
-            (1, 1),
-            (1, -1),
-            "CENTER"
-        ),
-        (
-            "VALIGN",
-            (0, 0),
-            (-1, -1),
-            "MIDDLE"
-        ),
-        (
-            "ROWBACKGROUNDS",
-            (0, 1),
-            (-1, -1),
-            [
-                colors.white,
-                colors.HexColor("#EAF0F7")
-            ]
-        ),
-        (
-            "PADDING",
-            (0, 0),
-            (-1, -1),
-            7
-        ),
+        ("BACKGROUND", (0, 0), (-1, 0),
+         colors.HexColor("#17365D")),
+        ("GRID", (0, 0), (-1, -1), 0.5,
+         colors.HexColor("#B7C5D6")),
+        ("ALIGN", (1, 1), (1, -1), "CENTER"),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("ROWBACKGROUNDS", (0, 1), (-1, -1),
+         [colors.white, colors.HexColor("#EAF0F7")]),
+        ("PADDING", (0, 0), (-1, -1), 7),
     ]))
 
     elements.append(summary_table)
-
     elements.append(Spacer(1, 20))
-
-    # --------------------------------------------------
-    # DETECTION RECORDS
-    # --------------------------------------------------
 
     elements.append(
         Paragraph(
@@ -382,77 +300,29 @@ def create_pdf(data, summary):
 
     records_table = Table(
         records,
-        colWidths=[
-            245,
-            95,
-            70,
-            145,
-            90
-        ],
-        repeatRows=1,
-        hAlign="LEFT"
+        colWidths=[245, 95, 70, 145, 90],
+        repeatRows=1
     )
 
     records_table.setStyle(TableStyle([
-        (
-            "BACKGROUND",
-            (0, 0),
-            (-1, 0),
-            colors.HexColor("#17365D")
-        ),
-        (
-            "GRID",
-            (0, 0),
-            (-1, -1),
-            0.4,
-            colors.HexColor("#B7C5D6")
-        ),
-        (
-            "ALIGN",
-            (1, 1),
-            (-1, -1),
-            "CENTER"
-        ),
-        (
-            "VALIGN",
-            (0, 0),
-            (-1, -1),
-            "MIDDLE"
-        ),
-        (
-            "ROWBACKGROUNDS",
-            (0, 1),
-            (-1, -1),
-            [
-                colors.white,
-                colors.HexColor("#EAF0F7")
-            ]
-        ),
-        (
-            "FONTSIZE",
-            (0, 0),
-            (-1, -1),
-            8
-        ),
-        (
-            "PADDING",
-            (0, 0),
-            (-1, -1),
-            6
-        ),
+        ("BACKGROUND", (0, 0), (-1, 0),
+         colors.HexColor("#17365D")),
+        ("GRID", (0, 0), (-1, -1), 0.4,
+         colors.HexColor("#B7C5D6")),
+        ("ALIGN", (1, 1), (-1, -1), "CENTER"),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("ROWBACKGROUNDS", (0, 1), (-1, -1),
+         [colors.white, colors.HexColor("#EAF0F7")]),
+        ("PADDING", (0, 0), (-1, -1), 6),
     ]))
 
     elements.append(records_table)
-
-    # --------------------------------------------------
-    # FOOTER AND PAGE NUMBERS
-    # --------------------------------------------------
 
     def add_footer(canvas, doc):
 
         canvas.saveState()
 
-        page_width, page_height = landscape(A4)
+        page_width, _ = landscape(A4)
 
         canvas.setStrokeColor(
             colors.HexColor("#B7C5D6")
@@ -465,14 +335,8 @@ def create_pdf(data, summary):
             12 * mm
         )
 
-        canvas.setFont(
-            "Helvetica",
-            8
-        )
-
-        canvas.setFillColor(
-            colors.HexColor("#555555")
-        )
+        canvas.setFont("Helvetica", 8)
+        canvas.setFillColor(colors.HexColor("#555555"))
 
         canvas.drawString(
             15 * mm,
@@ -500,7 +364,21 @@ def create_pdf(data, summary):
 
 
 # ==================================================
-# 5. MAIN HEADER
+# 5. INITIAL SESSION STATE
+# ==================================================
+
+if "aura_rows" not in st.session_state:
+    st.session_state["aura_rows"] = []
+
+if "aura_frames" not in st.session_state:
+    st.session_state["aura_frames"] = []
+
+if "semantic_frames" not in st.session_state:
+    st.session_state["semantic_frames"] = []
+
+
+# ==================================================
+# 6. MAIN HEADER
 # ==================================================
 
 st.title("🔍 HK AURA AI")
@@ -509,11 +387,15 @@ st.subheader(TAGLINE)
 
 st.write(DESCRIPTION)
 
+st.caption(
+    "AI-powered object detection and semantic visual search."
+)
+
 st.divider()
 
 
 # ==================================================
-# 6. SIDEBAR
+# 7. SIDEBAR
 # ==================================================
 
 with st.sidebar:
@@ -533,17 +415,12 @@ with st.sidebar:
 
     st.divider()
 
-    st.caption(
-        "Prototype Version"
-    )
-
-    st.caption(
-        "Visual Analysis Dashboard"
-    )
+    st.caption("Prototype Version")
+    st.caption("Visual Analysis Dashboard")
 
 
 # ==================================================
-# 7. AI AVAILABILITY
+# 8. AI AVAILABILITY
 # ==================================================
 
 st.header("Visual Search Dashboard")
@@ -564,7 +441,7 @@ st.success(
 
 
 # ==================================================
-# 8. VIDEO UPLOAD
+# 9. VIDEO UPLOAD
 # ==================================================
 
 st.subheader("Video Upload")
@@ -584,7 +461,7 @@ if uploaded_files:
 
 
 # ==================================================
-# 9. ANALYSIS SETTINGS
+# 10. ANALYSIS SETTINGS
 # ==================================================
 
 st.subheader("Analysis Settings")
@@ -622,7 +499,7 @@ with col3:
 
 
 # ==================================================
-# 10. VIDEO ANALYSIS
+# 11. VIDEO ANALYSIS
 # ==================================================
 
 if uploaded_files:
@@ -635,9 +512,9 @@ if uploaded_files:
 
         all_rows = []
         matching_frames = []
+        semantic_frames = []
 
         progress = st.progress(0)
-
         status = st.empty()
 
         for video_index, uploaded in enumerate(uploaded_files):
@@ -656,11 +533,7 @@ if uploaded_files:
                     uploaded.name
                 )[1].lower()
 
-                if extension not in [
-                    ".mp4",
-                    ".mov",
-                    ".avi"
-                ]:
+                if extension not in [".mp4", ".mov", ".avi"]:
                     extension = ".mp4"
 
                 with tempfile.NamedTemporaryFile(
@@ -688,9 +561,7 @@ if uploaded_files:
                     video.get(cv2.CAP_PROP_FRAME_COUNT)
                 )
 
-                fps = video.get(
-                    cv2.CAP_PROP_FPS
-                )
+                fps = video.get(cv2.CAP_PROP_FPS)
 
                 if fps <= 0 or total_frames <= 0:
 
@@ -719,11 +590,6 @@ if uploaded_files:
                 total_sampled = len(frame_numbers)
 
                 if total_sampled == 0:
-
-                    st.warning(
-                        "No frames available for analysis."
-                    )
-
                     continue
 
                 for frame_index, frame_number in enumerate(frame_numbers):
@@ -743,6 +609,13 @@ if uploaded_files:
                         2
                     )
 
+                    # Save every sampled frame for semantic search.
+                    semantic_frames.append({
+                        "video": uploaded.name,
+                        "timestamp": timestamp,
+                        "image": frame.copy()
+                    })
+
                     annotated, detections = detect_objects(
                         frame,
                         confidence
@@ -756,15 +629,11 @@ if uploaded_files:
                         cv2.COLOR_BGR2RGB
                     )
 
-                    # Remove duplicate object categories
-                    # within the same frame.
-
                     unique_objects = {}
 
                     for item in detections:
 
                         label = str(item["object"])
-
                         score = float(item["confidence"])
 
                         if (
@@ -822,18 +691,12 @@ if uploaded_files:
                 if video is not None:
                     video.release()
 
-                if (
-                    temp_path
-                    and os.path.exists(temp_path)
-                ):
-
+                if temp_path and os.path.exists(temp_path):
                     os.remove(temp_path)
 
-        # SAVE RESULTS
-
         st.session_state["aura_rows"] = all_rows
-
         st.session_state["aura_frames"] = matching_frames
+        st.session_state["semantic_frames"] = semantic_frames
 
         progress.progress(1.0)
 
@@ -841,82 +704,161 @@ if uploaded_files:
             "Video analysis process completed."
         )
 
+        st.success(
+            f"Sampled {len(semantic_frames)} frames "
+            f"from {len(uploaded_files)} selected video(s)."
+        )
+
         if all_rows:
 
             st.success(
-                f"Successfully recorded {len(all_rows)} "
-                "object observations."
+                f"Recorded {len(all_rows)} object observations."
             )
 
         else:
 
             st.warning(
-                "No supported objects were detected."
+                "No supported objects were detected. "
+                "Semantic search can still use the sampled frames."
             )
 
 
 # ==================================================
-# 11. DASHBOARD RESULTS
+# 12. OBJECT SEARCH AND DASHBOARD
 # ==================================================
 
-if "aura_rows" in st.session_state:
+if st.session_state["aura_rows"]:
 
-    rows = st.session_state["aura_rows"]
+    results_df = pd.DataFrame(
+        st.session_state["aura_rows"]
+    )
 
-    frames = st.session_state["aura_frames"]
+    results_df["Timestamp"] = pd.to_numeric(
+        results_df["Timestamp"],
+        errors="coerce"
+    )
+
+    results_df["Frame"] = pd.to_numeric(
+        results_df["Frame"],
+        errors="coerce"
+    )
+
+    results_df["Confidence"] = pd.to_numeric(
+        results_df["Confidence"],
+        errors="coerce"
+    )
 
     st.divider()
-
     st.header("AI Search Results")
 
-    if rows:
+    col1, col2, col3 = st.columns(3)
 
-        results_df = pd.DataFrame(rows)
+    col1.metric(
+        "Total Observations",
+        len(results_df)
+    )
 
-        results_df["Timestamp"] = pd.to_numeric(
-            results_df["Timestamp"],
-            errors="coerce"
+    col2.metric(
+        "Videos Analysed",
+        results_df["Video"].nunique()
+    )
+
+    col3.metric(
+        "Object Categories",
+        results_df["Object"].nunique()
+    )
+
+    st.divider()
+    st.subheader("Object Search")
+
+    search = st.text_input(
+        "Search detected objects",
+        placeholder="Example: car, chair, bottle"
+    )
+
+    video_options = [
+        "All Videos"
+    ] + sorted(results_df["Video"].unique().tolist())
+
+    selected_video = st.selectbox(
+        "Filter by video",
+        video_options
+    )
+
+    minimum_confidence = st.slider(
+        "Minimum confidence",
+        min_value=0.0,
+        max_value=1.0,
+        value=0.0,
+        step=0.05
+    )
+
+    filtered = results_df.copy()
+
+    if search.strip():
+
+        filtered = filtered[
+            filtered["Object"].str.contains(
+                search.strip(),
+                case=False,
+                na=False
+            )
+        ]
+
+    if selected_video != "All Videos":
+
+        filtered = filtered[
+            filtered["Video"] == selected_video
+        ]
+
+    filtered = filtered[
+        filtered["Confidence"] >= minimum_confidence
+    ]
+
+    st.write(
+        f"Showing {len(filtered)} matching observations."
+    )
+
+    st.dataframe(
+        filtered,
+        use_container_width=True,
+        hide_index=True
+    )
+
+    # --------------------------------------------------
+    # OBJECT FREQUENCY
+    # --------------------------------------------------
+
+    st.divider()
+    st.subheader("Object Frequency Analysis")
+
+    if not filtered.empty:
+
+        frequency = (
+            filtered.groupby("Object")
+            .size()
+            .reset_index(name="Observations")
+            .sort_values(
+                "Observations",
+                ascending=False
+            )
         )
 
-        results_df["Frame"] = pd.to_numeric(
-            results_df["Frame"],
-            errors="coerce"
+        st.bar_chart(
+            frequency.set_index("Object")
         )
 
-        results_df["Confidence"] = pd.to_numeric(
-            results_df["Confidence"],
-            errors="coerce"
-        )
+    else:
 
-        # --------------------------------------------------
-        # METRICS
-        # --------------------------------------------------
+        st.info("No observations match the selected filters.")
 
-        col1, col2, col3 = st.columns(3)
+    # --------------------------------------------------
+    # CONFIDENCE CHART
+    # --------------------------------------------------
 
-        col1.metric(
-            "Total Observations",
-            len(results_df)
-        )
+    st.divider()
+    st.subheader("Detection Confidence Analysis")
 
-        col2.metric(
-            "Videos Analysed",
-            results_df["Video"].nunique()
-        )
+    if not filtered.empty:
 
-        col3.metric(
-            "Object Categories",
-            results_df["Object"].nunique()
-        )
-
-        # --------------------------------------------------
-        # OBJECT SEARCH AND FILTERS
-        # --------------------------------------------------
-
-        st.divider()
-
-        st.subheader("Object Search")
-
-        search = st.text_input(
-            "Search detected objects",
-            placeholder="Example: car, chair,
+       
