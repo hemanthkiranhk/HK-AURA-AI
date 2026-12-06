@@ -459,9 +459,19 @@ if "aura_rows" in st.session_state:
 
             confidence_chart = filtered[
                 ["Timestamp", "Confidence"]
-            ].set_index("Timestamp")
+            ].copy()   
 
-            st.line_chart(confidence_chart)
+            confidence_chart = 
+            confidence_chart.sort_values("Timestamp")
+            
+            st.line_chart(
+                confidence_chart,
+                x="Timestamp",
+                y="Confidence",
+                y_min=0.0,
+                y_max=1.0
+            )
+
 
         st.divider()
         st.subheader("Object Frequency")
@@ -477,7 +487,10 @@ if "aura_rows" in st.session_state:
         )
 
         st.bar_chart(
-            summary.set_index("Object")
+            summary,
+            x="Object",
+            y="Observations",
+            horizontal=True
         )
 
         st.dataframe(
