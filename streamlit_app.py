@@ -12,7 +12,6 @@ st.set_page_config(
     layout="wide"
 )
 
-# Optional AI module
 try:
     from object_detection import detect_objects
     AI_AVAILABLE = True
@@ -21,305 +20,301 @@ except Exception as error:
     AI_AVAILABLE = False
     AI_ERROR = str(error)
 
-
 st.title("HK AURA AI")
 st.subheader("One Vision. One Intelligence.")
-st.write(
-    "AI-powered visual analysis and video information retrieval."
-)
+st.write("AI-powered visual analysis and video information retrieval.")
 
 st.divider()
-st.header("Video Analysis")
+st.header("Multi-Video Analysis")
 
-if AI_AVAILABLE:
-    st.success("AI detection module loaded.")
-else:
-    st.warning("AI detection is temporarily unavailable.")
-    st.caption(AI_ERROR)
+if not AI_AVAILABLE:
+    st.error("AI detection unavailable.")
+    st.code(AI_ERROR)
+    st.stop()
 
-uploaded_file = st.file_uploader(
-    "Upload a video",
-    type=["mp4", "mov", "avi"]
+st.success("AI detection module loaded.")
+
+uploaded_files = st.file_uploader(
+    "Upload one or more videos",
+    type=["mp4", "mov", "avi"],
+    accept_multiple_files=True
 )
 
-if uploaded_file is not None:
+confidence = st.slider(
+    "Detection confidence",
+    0.10, 0.90, 0.25, 0.05
+)
 
-    st.success("Video uploaded successfully!")
-    st.video(uploaded_file)
+sample_rate = st.slider(
+    "Frames analysed per second",
+    1, 3, 1
+)
 
-    confidence = st.slider(
-        "AI detection confidence",
-        min_value=0.10,
-        max_value=0.90,
-        value=0.25,
-        step=0.05
-    )
+max_frames = st.number_input(
+    "Maximum frames per video",
+    min_value=10,
+    max_value=300,
+    value=120,
+    step=10
+)
 
-    sample_rate = st.slider(
-        "Frames to analyse per second",
-        min_value=1,
-        max_value=3,
-        value=1
-    )
+if uploaded_files:
 
-    max_frames = st.number_input(
-        "Maximum frames to analyse",
-        min_value=10,
-        max_value=300,
-        value=120,
-        step=10
-    )
+    st.write(f"Videos selected: {len(uploaded_files)}")
 
-    if st.button("Start Video Analysis", type="primary"):
+    for uploaded in uploaded_files:
+        st.write("•", uploaded.name)
 
-        temp_path = None
-        video = None
-        all_detections = []
-        report_rows = []
+    if st.button("Analyse All Videos", type="primary"):
 
-        try:
-            with tempfile.NamedTemporaryFile(
-                delete=False,
-                suffix=".mp4"
-            ) as temp_file:
+        all_rows = []
+        all_frames = []
+        all_objects = []
 
-                temp_file.write(uploaded_file.getbuffer())
-                temp_path = temp_file.name
+        progress = st.progress(0)
+        status = st.empty()
 
-            video = cv2.VideoCapture(temp_path)
+        for video_index, uploaded in enumerate(uploaded_files):
 
-            if not video.isOpened():
-                st.error("Could not read this video.")
-                st.stop()
+            temp_path = None
+            video = None
 
-            total_frames = int(
-                video.get(cv2.CAP_PROP_FRAME_COUNT)
-            )
+            st.header(f"Video {video_index + 1}: {uploaded.name}")
 
-            fps = video.get(cv2.CAP_PROP_FPS)
+            try:
+                with tempfile.NamedTemporaryFile(
+                    delete=False,
+                    suffix=".mp4"
+                ) as temp_file:
+                    temp_file.write(uploaded.getbuffer())
+                    temp_path = temp_file.name
 
-            if fps <= 0:
-                st.error("Invalid video frame rate.")
-                st.stop()
+                video = cv2.VideoCapture(temp_path)
 
-            duration = total_frames / fps
-
-            st.subheader("Video Information")
-
-            col1, col2, col3 = st.columns(3)
-
-            col1.metric("Total frames", total_frames)
-            col2.metric("Frame rate", f"{fps:.2f} FPS")
-            col3.metric("Duration", f"{duration:.1f} sec")
-
-            interval = max(
-                1,
-                int(fps / sample_rate)
-            )
-
-            frame_numbers = list(
-                range(0, total_frames, interval)
-            )
-
-            frame_numbers = frame_numbers[:int(max_frames)]
-
-            st.subheader("Analysis Progress")
-
-            progress = st.progress(0)
-            status = st.empty()
-
-            st.subheader("Analysed Frames")
-
-            frame_container = st.container()
-
-            for index, frame_number in enumerate(frame_numbers):
-
-                video.set(
-                    cv2.CAP_PROP_POS_FRAMES,
-                    frame_number
-                )
-
-                success, frame = video.read()
-
-                if not success:
+                if not video.isOpened():
+                    st.warning("Could not read this video.")
                     continue
 
-                timestamp = frame_number / fps
+                total_frames = int(
+                    video.get(cv2.CAP_PROP_FRAME_COUNT)
+                )
+                fps = video.get(cv2.CAP_PROP_FPS)
 
-                if AI_AVAILABLE:
+                if fps <= 0:
+                    st.warning("Invalid video frame rate.")
+                    continue
 
-                    annotated_frame, detections = (
-                        detect_objects(
-                            frame,
-                            confidence
-                        )
+                st.write("Total frames:", total_frames)
+                st.write("FPS:", round(fps, 2))
+                st.write("Duration:", round(total_frames / fps, 2), "seconds")
+
+                interval = max(1, int(fps / sample_rate))
+
+                frame_numbers = list(
+                    range(0, total_frames, interval)
+                )[:int(max_frames)]
+
+                video_rows = []
+
+                for frame_index, frame_number in enumerate(frame_numbers):
+
+                    video.set(
+                        cv2.CAP_PROP_POS_FRAMES,
+                        frame_number
                     )
 
-                    frame_rgb = cv2.cvtColor(
-                        annotated_frame,
-                        cv2.COLOR_BGR2RGB
-                    )
+                    success, frame = video.read()
 
-                    with frame_container:
-                        with st.expander(
-                            f"Frame {index + 1} | {timestamp:.2f} seconds",
-                            expanded=(index < 2)
-                        ):
-                            st.image(
-                                frame_rgb,
-                                use_container_width=True
-                            )
+                    if not success:
+                        continue
 
-                            if detections:
-                                st.write("Detected objects:")
+                    timestamp = round(frame_number / fps, 2)
 
-                                for item in detections:
-                                    st.write(
-                                        f"• {item['object']} "
-                                        f"({item['confidence']:.0%})"
-                                    )
-
-                                    all_detections.append(
-                                        item["object"]
-                                    )
-
-                                    report_rows.append({
-                                        "Frame": frame_number,
-                                        "Timestamp (seconds)": round(
-                                            timestamp, 2
-                                        ),
-                                        "Object": item["object"],
-                                        "Confidence": item["confidence"]
-                                    })
-                            else:
-                                st.info(
-                                    "No supported objects detected "
-                                    "in this frame."
-                                )
-
-                else:
-                    frame_rgb = cv2.cvtColor(
+                    annotated, detections = detect_objects(
                         frame,
+                        confidence
+                    )
+
+                    frame_rgb = cv2.cvtColor(
+                        annotated,
                         cv2.COLOR_BGR2RGB
                     )
 
-                    with frame_container:
+                    # Keep one record per object category per frame
+                    unique_objects = {}
+
+                    for item in detections:
+                        label = item["object"]
+
+                        if (
+                            label not in unique_objects
+                            or item["confidence"] >
+                            unique_objects[label]
+                        ):
+                            unique_objects[label] = item["confidence"]
+
+                    for label, score in unique_objects.items():
+
+                        row = {
+                            "Video": uploaded.name,
+                            "Timestamp": timestamp,
+                            "Frame": frame_number,
+                            "Object": label,
+                            "Confidence": round(score, 3)
+                        }
+
+                        video_rows.append(row)
+                        all_rows.append(row)
+                        all_objects.append(label)
+
+                    all_frames.append({
+                        "video": uploaded.name,
+                        "timestamp": timestamp,
+                        "objects": list(unique_objects.keys()),
+                        "image": frame_rgb
+                    })
+
+                    if frame_index < 3:
                         with st.expander(
-                            f"Frame {index + 1}"
+                            f"Frame at {timestamp}s"
                         ):
                             st.image(
                                 frame_rgb,
                                 use_container_width=True
                             )
+                            st.write(
+                                "Objects:",
+                                list(unique_objects.keys())
+                            )
 
-                progress.progress(
-                    (index + 1) / len(frame_numbers)
+                st.success(
+                    f"Completed {uploaded.name}: "
+                    f"{len(frame_numbers)} sampled frames."
                 )
 
-                status.write(
-                    f"Analysing frame {index + 1} "
-                    f"of {len(frame_numbers)}"
+            except Exception as error:
+                st.error(f"Video processing error: {error}")
+
+            finally:
+                if video is not None:
+                    video.release()
+
+                if temp_path and os.path.exists(temp_path):
+                    os.remove(temp_path)
+
+            progress.progress(
+                (video_index + 1) / len(uploaded_files)
+            )
+
+            status.write(
+                f"Processed {video_index + 1} "
+                f"of {len(uploaded_files)} videos."
+            )
+
+        st.divider()
+        st.header("Combined AI Results")
+
+        if all_rows:
+
+            results_df = pd.DataFrame(all_rows)
+
+            st.metric(
+                "Total object detections",
+                len(results_df)
+            )
+
+            st.metric(
+                "Videos analysed",
+                len(uploaded_files)
+            )
+
+            st.subheader("Search Objects Across Videos")
+
+            available_objects = sorted(
+                results_df["Object"].unique().tolist()
+            )
+
+            selected_object = st.selectbox(
+                "Choose an object",
+                available_objects
+            )
+
+            matches = results_df[
+                results_df["Object"] == selected_object
+            ]
+
+            st.write(
+                f"Found {len(matches)} matching "
+                f"frame observations."
+            )
+
+            st.dataframe(
+                matches,
+                use_container_width=True
+            )
+
+            st.subheader("Matching Frames")
+
+            for _, match in matches.iterrows():
+
+                matching_frame = next(
+                    (
+                        item for item in all_frames
+                        if item["video"] == match["Video"]
+                        and item["timestamp"] == match["Timestamp"]
+                    ),
+                    None
                 )
 
-            st.success("Video frame processing completed!")
-
-            if AI_AVAILABLE:
-
-                st.divider()
-                st.header("AI Analysis Results")
-
-                if all_detections:
-
-                    counts = Counter(all_detections)
-
-                    col1, col2 = st.columns(2)
-
-                    col1.metric(
-                        "Total detections",
-                        len(all_detections)
-                    )
-
-                    col2.metric(
-                        "Unique object categories",
-                        len(counts)
-                    )
-
-                    st.subheader("Object Frequency")
-
-                    summary_df = pd.DataFrame(
-                        counts.items(),
-                        columns=["Object", "Count"]
-                    ).sort_values(
-                        "Count",
-                        ascending=False
-                    )
-
-                    st.bar_chart(
-                        summary_df.set_index("Object")
-                    )
-
-                    st.dataframe(
-                        summary_df,
-                        use_container_width=True
-                    )
-
-                    st.subheader("Search Detected Objects")
-
-                    search = st.text_input(
-                        "Search an object category"
-                    )
-
-                    filtered = summary_df[
-                        summary_df["Object"].str.contains(
-                            search,
-                            case=False
+                if matching_frame:
+                    with st.expander(
+                        f"{match['Video']} — "
+                        f"{match['Timestamp']} seconds"
+                    ):
+                        st.image(
+                            matching_frame["image"],
+                            use_container_width=True
                         )
-                    ]
 
-                    st.dataframe(
-                        filtered,
-                        use_container_width=True
-                    )
+            st.subheader("Object Frequency")
 
-                    report_df = pd.DataFrame(report_rows)
-
-                    st.download_button(
-                        "Download CSV Analysis Report",
-                        data=report_df.to_csv(
-                            index=False
-                        ).encode("utf-8"),
-                        file_name="hk_aura_analysis.csv",
-                        mime="text/csv"
-                    )
-
-                else:
-                    st.info(
-                        "No supported objects were detected "
-                        "in the analysed frames."
-                    )
-
-            else:
-                st.warning(
-                    "Frames were processed, but AI detection "
-                    "was unavailable."
+            summary = (
+                results_df.groupby("Object")
+                .size()
+                .reset_index(name="Observations")
+                .sort_values(
+                    "Observations",
+                    ascending=False
                 )
+            )
 
-        except Exception as error:
-            st.error(f"Processing error: {error}")
+            st.bar_chart(
+                summary.set_index("Object")
+            )
 
-        finally:
-            if video is not None:
-                video.release()
+            st.dataframe(
+                summary,
+                use_container_width=True
+            )
 
-            if temp_path and os.path.exists(temp_path):
-                os.remove(temp_path)
+            st.download_button(
+                "Download Combined CSV Report",
+                data=results_df.to_csv(
+                    index=False
+                ).encode("utf-8"),
+                file_name="hk_aura_multi_video_report.csv",
+                mime="text/csv"
+            )
+
+        else:
+            st.warning(
+                "No supported objects were detected."
+            )
 
 else:
-    st.info("Upload a video to begin analysis.")
+    st.info("Upload videos to begin analysis.")
 
 st.divider()
-
 st.caption(
-    "HK AURA AI | Video Analysis Prototype | "
-    "One Vision. One Intelligence."
-                        )
+    "HK AURA AI | Multi-Video Visual Information Retrieval"
+                    )
