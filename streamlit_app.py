@@ -459,15 +459,26 @@ if "aura_rows" in st.session_state:
 
         if not filtered.empty:
 
+            
+        st.divider()
+        st.subheader("Detection Confidence")
+
+        if not filtered.empty:
+
             confidence_chart = filtered[
-                ["Timestamp",
-"Confidence"]
+                ["Timestamp", "Confidence"]
             ].copy()
 
-            confidence_chart =
-confidence_chart.sort_values(
+            confidence_chart = confidence_chart.sort_values(
                 "Timestamp"
             )
+
+            st.line_chart(
+                confidence_chart,
+                x="Timestamp",
+                y="Confidence"
+            )
+            
 
             st.line_chart(
                 confidence_chart,
