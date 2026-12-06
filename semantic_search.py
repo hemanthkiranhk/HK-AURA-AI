@@ -6,6 +6,7 @@ import numpy as np
 
 from PIL import Image
 from typing import List, Dict, Any
+import torch.nn.functional as F
 
 MODEL_NAME = "openai/clip-vit-base-patch32"
 BATCH_SIZE = 8
@@ -16,6 +17,7 @@ def load_clip_model():
     from transformers import CLIPProcessor, CLIPModel
 
     torch.set_num_threads(1)
+
     device = "cuda" if torch.cuda.is_available() else "cpu"
 
     processor = CLIPProcessor.from_pretrained(MODEL_NAME)
@@ -28,6 +30,7 @@ def load_clip_model():
 
 
 def convert_frame(frame):
+
     if frame is None:
         return None
 
@@ -44,6 +47,7 @@ def convert_frame(frame):
         return Image.fromarray(frame).convert("RGB")
 
     if len(frame.shape) == 3:
+
         if frame.shape[2] == 3:
             rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
             return Image.fromarray(rgb)
@@ -55,13 +59,49 @@ def convert_frame(frame):
     return None
 
 
+def extract_image_features(model, inputs):
+    """
+    Extract projected image features directly.
+    Avoids incompatible model-output wrappers.
+    """
+
+    vision_output = model.vision_model(
+        pixel_values=inputs["pixel_values"],
+        return_dict=True
+    )
+
+    pooled = vision_output.pooler_output
+
+    features = model.visual_projection(pooled)
+
+    return F.normalize(features, p=2, dim=-1)
+
+
+def extract_text_features(model, inputs):
+    """
+    Extract projected text features directly.
+    """
+
+    text_output = model.text_model(
+        input_ids=inputs["input_ids"],
+        attention_mask=inputs.get("attention_mask"),
+        return_dict=True
+    )
+
+    pooled = text_output.pooler_output
+
+    features = model.text_projection(pooled)
+
+    return F.normalize(features, p=2, dim=-1)
+
+
 def search_video_frames(
     query: str,
     frames: List[Dict[str, Any]],
     top_k: int = 5
 ):
     """
-    Search extracted video frames using natural-language descriptions.
+    Search sampled video frames using natural-language descriptions.
 
     Expected frame format:
     {
@@ -70,23 +110,21 @@ def search_video_frames(
         "image": frame_image
     }
 
-    Returns results containing video, timestamp,
-    similarity score and original image.
+    Returns:
+        video, timestamp, similarity, image
     """
 
     if not query or not query.strip():
         return []
 
-    if not frames:
-        return []
-
-    if top_k <= 0:
+    if not frames or top_k <= 0:
         return []
 
     valid_frames = []
     pil_images = []
 
     for item in frames:
+
         if not isinstance(item, dict):
             continue
 
@@ -106,7 +144,10 @@ def search_video_frames(
     image_embeddings = []
 
     with torch.inference_mode():
+
+        # Process image batches
         for start in range(0, len(pil_images), BATCH_SIZE):
+
             batch = pil_images[start:start + BATCH_SIZE]
 
             inputs = processor(
@@ -119,12 +160,7 @@ def search_video_frames(
                 for key, value in inputs.items()
             }
 
-            features = model.get_image_features(**inputs)
-
-            features = features / features.norm(
-                dim=-1,
-                keepdim=True
-            )
+            features = extract_image_features(model, inputs)
 
             image_embeddings.append(features.cpu())
 
@@ -133,6 +169,7 @@ def search_video_frames(
             dim=0
         )
 
+        # Process natural-language query
         text_inputs = processor(
             text=[query.strip()],
             return_tensors="pt",
@@ -145,15 +182,17 @@ def search_video_frames(
             for key, value in text_inputs.items()
         }
 
-        text_features = model.get_text_features(**text_inputs)
-
-        text_features = text_features / text_features.norm(
-            dim=-1,
-            keepdim=True
+        text_features = extract_text_features(
+            model,
+            text_inputs
         )
 
-        similarities = (
-            image_embeddings @ text_features.cpu().T
+        text_features = text_features.cpu()
+
+        # Calculate cosine similarity
+        similarities = torch.matmul(
+            image_embeddings,
+            text_features.T
         ).squeeze(1)
 
     scores = similarities.numpy()
@@ -161,6 +200,7 @@ def search_video_frames(
     results = []
 
     for index, score in enumerate(scores):
+
         item = valid_frames[index]
 
         results.append({
@@ -176,4 +216,4 @@ def search_video_frames(
     )
 
     return results[:top_k]
-    
+        
