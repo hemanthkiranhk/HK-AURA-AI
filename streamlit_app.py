@@ -8,6 +8,8 @@ import html
 
 from io import BytesIO
 
+from semantic_search import search_video_frames
+
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4, landscape
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
