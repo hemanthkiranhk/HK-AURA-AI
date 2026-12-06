@@ -1,36 +1,48 @@
 
 from ultralytics import YOLO
+from collections import Counter
 
-# Load a lightweight pre-trained object detection model
+# Lightweight pretrained object detection model
 model = YOLO("yolov8n.pt")
 
 
-def detect_objects(frame):
+def detect_objects(frame, confidence=0.25):
     """
-    Detect general objects in an RGB video frame.
-    Does not identify or recognise individual people.
+    Detect general objects.
+    Individual person detection is excluded.
     """
 
     results = model.predict(
         source=frame,
-        conf=0.40,
+        conf=confidence,
         verbose=False
     )
 
     detected_objects = []
+    detections = []
 
     for result in results:
         for box in result.boxes:
             class_id = int(box.cls[0])
             label = model.names[class_id]
+            score = float(box.conf[0])
 
-            # Exclude person detection
+            # Exclude person category
             if label == "person":
                 continue
 
             detected_objects.append(label)
 
+            detections.append({
+                "object": label,
+                "confidence": round(score, 3)
+            })
+
     annotated_frame = results[0].plot()
 
-    return annotated_frame, detected_objects
-  
+    return annotated_frame, detections
+
+
+def summarize_objects(all_detections):
+    return dict(Counter(all_detections))
+    
