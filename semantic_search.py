@@ -8,12 +8,43 @@ from PIL import Image
 from typing import List, Dict, Any
 import torch.nn.functional as F
 
+from object_detection import detect_objects
+
+
 MODEL_NAME = "openai/clip-vit-base-patch32"
 BATCH_SIZE = 8
+
+# COCO object classes supported by the YOLO model
+OBJECT_ALIASES = {
+    "person": {"person"},
+    "people": {"person"},
+    "car": {"car"},
+    "cars": {"car"},
+    "bus": {"bus"},
+    "truck": {"truck"},
+    "bicycle": {"bicycle"},
+    "bike": {"bicycle"},
+    "motorcycle": {"motorcycle"},
+    "motorbike": {"motorcycle"},
+    "dog": {"dog"},
+    "cat": {"cat"},
+    "bottle": {"bottle"},
+    "chair": {"chair"},
+    "laptop": {"laptop"},
+    "phone": {"cell phone"},
+    "cell phone": {"cell phone"},
+    "handbag": {"handbag"},
+    "backpack": {"backpack"},
+    "suitcase": {"suitcase"},
+    "bag": {"handbag", "backpack", "suitcase"},
+    "ball": {"sports ball"},
+    "sports ball": {"sports ball"},
+}
 
 
 @st.cache_resource(show_spinner="Loading HK AURA AI visual intelligence model...")
 def load_clip_model():
+
     from transformers import CLIPProcessor, CLIPModel
 
     torch.set_num_threads(1)
@@ -60,10 +91,6 @@ def convert_frame(frame):
 
 
 def extract_image_features(model, inputs):
-    """
-    Extract projected image features directly.
-    Avoids incompatible model-output wrappers.
-    """
 
     vision_output = model.vision_model(
         pixel_values=inputs["pixel_values"],
@@ -71,16 +98,12 @@ def extract_image_features(model, inputs):
     )
 
     pooled = vision_output.pooler_output
-
     features = model.visual_projection(pooled)
 
     return F.normalize(features, p=2, dim=-1)
 
 
 def extract_text_features(model, inputs):
-    """
-    Extract projected text features directly.
-    """
 
     text_output = model.text_model(
         input_ids=inputs["input_ids"],
@@ -89,10 +112,59 @@ def extract_text_features(model, inputs):
     )
 
     pooled = text_output.pooler_output
-
     features = model.text_projection(pooled)
 
     return F.normalize(features, p=2, dim=-1)
+
+
+def get_required_objects(query):
+
+    query_lower = query.lower()
+    required = set()
+
+    for phrase, classes in OBJECT_ALIASES.items():
+
+        if phrase in query_lower:
+            required.update(classes)
+
+    return required
+
+
+def verify_frame_objects(image, required_objects):
+
+    if not required_objects:
+        return True, []
+
+    try:
+
+        rgb = np.asarray(image.convert("RGB"))
+        bgr = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
+
+        detections = detect_objects(
+            bgr,
+            confidence=0.25
+        )
+
+        detected_objects = {
+            item.get("object", "").lower()
+            for item in detections
+        }
+
+        matched = sorted(
+            required_objects.intersection(detected_objects)
+        )
+
+        verified = required_objects.issubset(
+            detected_objects
+        )
+
+        return verified, matched
+
+    except Exception as error:
+
+        print("Object verification error:", error)
+
+        return False, []
 
 
 def search_video_frames(
@@ -100,19 +172,6 @@ def search_video_frames(
     frames: List[Dict[str, Any]],
     top_k: int = 5
 ):
-    """
-    Search sampled video frames using natural-language descriptions.
-
-    Expected frame format:
-    {
-        "video": "video.mp4",
-        "timestamp": 5.5,
-        "image": frame_image
-    }
-
-    Returns:
-        video, timestamp, similarity, image
-    """
 
     if not query or not query.strip():
         return []
@@ -145,7 +204,6 @@ def search_video_frames(
 
     with torch.inference_mode():
 
-        # Process image batches
         for start in range(0, len(pil_images), BATCH_SIZE):
 
             batch = pil_images[start:start + BATCH_SIZE]
@@ -160,7 +218,10 @@ def search_video_frames(
                 for key, value in inputs.items()
             }
 
-            features = extract_image_features(model, inputs)
+            features = extract_image_features(
+                model,
+                inputs
+            )
 
             image_embeddings.append(features.cpu())
 
@@ -169,7 +230,6 @@ def search_video_frames(
             dim=0
         )
 
-        # Process natural-language query
         text_inputs = processor(
             text=[query.strip()],
             return_tensors="pt",
@@ -185,11 +245,8 @@ def search_video_frames(
         text_features = extract_text_features(
             model,
             text_inputs
-        )
+        ).cpu()
 
-        text_features = text_features.cpu()
-
-        # Calculate cosine similarity
         similarities = torch.matmul(
             image_embeddings,
             text_features.T
@@ -197,17 +254,56 @@ def search_video_frames(
 
     scores = similarities.numpy()
 
+    required_objects = get_required_objects(query)
+
     results = []
 
     for index, score in enumerate(scores):
 
         item = valid_frames[index]
+        image = pil_images[index]
+
+        # Verify required object classes using YOLO
+        if required_objects:
+
+            verified, matched_objects = verify_frame_objects(
+                image,
+                required_objects
+            )
+
+            if not verified:
+                continue
+
+        else:
+            matched_objects = []
 
         results.append({
-            "video": item.get("video", "Unknown video"),
-            "timestamp": item.get("timestamp", 0),
-            "similarity": round(float(score), 4),
-            "image": item.get("image")
+
+            "video": item.get(
+                "video",
+                "Unknown video"
+            ),
+
+            "timestamp": item.get(
+                "timestamp",
+                0
+            ),
+
+            "similarity": round(
+                float(score),
+                4
+            ),
+
+            "image": item.get("image"),
+
+            "verified_objects": matched_objects,
+
+            "verification_status": (
+                "Object verified"
+                if required_objects
+                else "Semantic match only"
+            )
+
         })
 
     results.sort(
@@ -216,4 +312,4 @@ def search_video_frames(
     )
 
     return results[:top_k]
-        
+    
