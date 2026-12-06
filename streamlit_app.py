@@ -7,7 +7,6 @@ import html
 import pandas as pd
 
 from io import BytesIO
-from collections import Counter
 from datetime import datetime
 
 from reportlab.lib import colors
@@ -23,7 +22,6 @@ from reportlab.platypus import (
     TableStyle
 )
 
-
 # ==================================================
 # 1. PAGE CONFIGURATION
 # ==================================================
@@ -35,40 +33,31 @@ st.set_page_config(
     initial_sidebar_state="expanded"
 )
 
-
 # ==================================================
 # 2. AI MODULES
 # ==================================================
 
 try:
     from object_detection import detect_objects
-
     AI_AVAILABLE = True
     AI_ERROR = None
-
 except Exception as error:
     AI_AVAILABLE = False
     AI_ERROR = str(error)
 
-
-# Semantic search is optional.
 try:
     from semantic_search import search_video_frames
-
     SEMANTIC_AVAILABLE = True
     SEMANTIC_ERROR = None
-
 except Exception as error:
     SEMANTIC_AVAILABLE = False
     SEMANTIC_ERROR = str(error)
-
 
 # ==================================================
 # 3. CONSTANTS
 # ==================================================
 
 APP_NAME = "HK AURA AI"
-
 TAGLINE = "One Vision. One Intelligence."
 
 DESCRIPTION = (
@@ -76,17 +65,67 @@ DESCRIPTION = (
     "video information retrieval."
 )
 
-REQUIRED_COLUMNS = [
-    "Video",
-    "Timestamp",
-    "Frame",
-    "Object",
-    "Confidence"
-]
+# ==================================================
+# 4. FRAME ANNOTATION
+# ==================================================
 
+def annotate_frame(frame, detections):
+
+    annotated = frame.copy()
+
+    for item in detections:
+        try:
+            label = str(item["object"])
+            score = float(item["confidence"])
+
+            x1, y1, x2, y2 = map(
+                int,
+                item["box"]
+            )
+
+            cv2.rectangle(
+                annotated,
+                (x1, y1),
+                (x2, y2),
+                (0, 255, 0),
+                2
+            )
+
+            cv2.putText(
+                annotated,
+                f"{label} {score:.2f}",
+                (x1, max(20, y1 - 10)),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.6,
+                (0, 255, 0),
+                2
+            )
+
+        except (KeyError, TypeError, ValueError):
+            continue
+
+    return annotated
+
+
+def resize_frame(frame, max_width=640):
+
+    height, width = frame.shape[:2]
+
+    if width <= max_width:
+        return frame.copy()
+
+    new_height = int(
+        height * max_width / width
+    )
+
+    return cv2.resize(
+        frame,
+        (max_width, new_height),
+        interpolation=cv2.INTER_AREA
+    )
 
 # ==================================================
-# 4. PDF REPORT GENERATOR
+# 5. PDF REPORT GENERATOR
 # ==================================================
 
 def create_pdf(data, summary):
@@ -175,6 +214,15 @@ def create_pdf(data, summary):
     elements.append(
         Paragraph(
             "AI-Powered Visual Analysis Report",
+            subtitle_style
+        )
+    )
+
+    elements.append(
+        Paragraph(
+            "Generated: " + datetime.now().strftime(
+                "%d %B %Y, %I:%M %p"
+            ),
             subtitle_style
         )
     )
@@ -362,23 +410,25 @@ def create_pdf(data, summary):
 
     return buffer.getvalue()
 
+# ==================================================
+# 6. SESSION STATE
+# ==================================================
+
+DEFAULT_STATE = {
+    "aura_rows": [],
+    "aura_frames": [],
+    "semantic_frames": [],
+    "semantic_results": [],
+    "analysis_meta": {}
+}
+
+for key, value in DEFAULT_STATE.items():
+
+    if key not in st.session_state:
+        st.session_state[key] = value
 
 # ==================================================
-# 5. INITIAL SESSION STATE
-# ==================================================
-
-if "aura_rows" not in st.session_state:
-    st.session_state["aura_rows"] = []
-
-if "aura_frames" not in st.session_state:
-    st.session_state["aura_frames"] = []
-
-if "semantic_frames" not in st.session_state:
-    st.session_state["semantic_frames"] = []
-
-
-# ==================================================
-# 6. MAIN HEADER
+# 7. HEADER
 # ==================================================
 
 st.title("🔍 HK AURA AI")
@@ -393,34 +443,35 @@ st.caption(
 
 st.divider()
 
-
 # ==================================================
-# 7. SIDEBAR
+# 8. SIDEBAR
 # ==================================================
 
 with st.sidebar:
 
-    st.title("HK AURA AI")
+    st.title(APP_NAME)
 
     st.caption(TAGLINE)
 
     st.divider()
 
-    st.subheader("Analysis Information")
+    st.subheader("Platform")
 
-    st.write(
-        "AI-powered object detection "
-        "and video information retrieval."
-    )
+    st.write("Visual Analysis Dashboard")
+    st.write("Multi-video processing")
+    st.write("AI object detection")
+    st.write("Semantic visual retrieval")
 
     st.divider()
 
     st.caption("Prototype Version")
-    st.caption("Visual Analysis Dashboard")
 
+    st.caption(
+        "Use footage you have permission to analyse."
+    )
 
 # ==================================================
-# 8. AI AVAILABILITY
+# 9. AI STATUS
 # ==================================================
 
 st.header("Visual Search Dashboard")
@@ -431,17 +482,28 @@ if not AI_AVAILABLE:
         "AI detection module could not be loaded."
     )
 
-    st.code(AI_ERROR)
+    st.code(AI_ERROR or "Unknown import error")
 
     st.stop()
 
 st.success(
-    "AI detection module loaded successfully."
+    "Object detection module loaded successfully."
 )
 
+if SEMANTIC_AVAILABLE:
+
+    st.success(
+        "Semantic search module is available."
+    )
+
+else:
+
+    st.warning(
+        "Semantic search is currently unavailable."
+    )
 
 # ==================================================
-# 9. VIDEO UPLOAD
+# 10. VIDEO UPLOAD
 # ==================================================
 
 st.subheader("Video Upload")
@@ -459,9 +521,8 @@ if uploaded_files:
         f"{len(uploaded_files)} video(s) selected."
     )
 
-
 # ==================================================
-# 10. ANALYSIS SETTINGS
+# 11. ANALYSIS SETTINGS
 # ==================================================
 
 st.subheader("Analysis Settings")
@@ -496,10 +557,9 @@ with col3:
         value=120,
         step=10
     )
-
-
+    
 # ==================================================
-# 11. VIDEO ANALYSIS
+# 12. VIDEO ANALYSIS
 # ==================================================
 
 if uploaded_files:
@@ -514,8 +574,10 @@ if uploaded_files:
         matching_frames = []
         semantic_frames = []
 
-        progress = st.progress(0)
+        progress = st.progress(0.0)
         status = st.empty()
+
+        completed_videos = 0
 
         for video_index, uploaded in enumerate(uploaded_files):
 
@@ -573,11 +635,6 @@ if uploaded_files:
 
                 duration = total_frames / fps
 
-                st.write(
-                    f"**{uploaded.name}** — "
-                    f"{duration:.2f} seconds"
-                )
-
                 interval = max(
                     1,
                     int(round(fps / sample_rate))
@@ -588,6 +645,12 @@ if uploaded_files:
                 )[:int(max_frames)]
 
                 total_sampled = len(frame_numbers)
+
+                st.write(
+                    f"**{uploaded.name}** — "
+                    f"{duration:.2f} seconds, "
+                    f"{total_sampled} sampled frames"
+                )
 
                 if total_sampled == 0:
                     continue
@@ -609,20 +672,25 @@ if uploaded_files:
                         2
                     )
 
-                    # Save every sampled frame for semantic search.
+                    small_frame = resize_frame(frame)
+
                     semantic_frames.append({
                         "video": uploaded.name,
                         "timestamp": timestamp,
-                        "image": frame.copy()
+                        "image": small_frame.copy()
                     })
 
-                    annotated, detections = detect_objects(
+                    detections = detect_objects(
                         frame,
                         confidence
                     )
 
-                    if annotated is None:
-                        continue
+                    annotated = annotate_frame(
+                        frame,
+                        detections
+                    )
+
+                    annotated = resize_frame(annotated)
 
                     frame_rgb = cv2.cvtColor(
                         annotated,
@@ -676,6 +744,8 @@ if uploaded_files:
                         min(overall_progress, 1.0)
                     )
 
+                completed_videos += 1
+
                 st.success(
                     f"Completed: {uploaded.name}"
                 )
@@ -697,6 +767,14 @@ if uploaded_files:
         st.session_state["aura_rows"] = all_rows
         st.session_state["aura_frames"] = matching_frames
         st.session_state["semantic_frames"] = semantic_frames
+        st.session_state["semantic_results"] = []
+
+        st.session_state["analysis_meta"] = {
+            "completed_videos": completed_videos,
+            "selected_videos": len(uploaded_files),
+            "sampled_frames": len(semantic_frames),
+            "completed_at": datetime.now().isoformat()
+        }
 
         progress.progress(1.0)
 
@@ -705,8 +783,7 @@ if uploaded_files:
         )
 
         st.success(
-            f"Sampled {len(semantic_frames)} frames "
-            f"from {len(uploaded_files)} selected video(s)."
+            f"Successfully sampled {len(semantic_frames)} frames."
         )
 
         if all_rows:
@@ -718,13 +795,13 @@ if uploaded_files:
         else:
 
             st.warning(
-                "No supported objects were detected. "
-                "Semantic search can still use the sampled frames."
+                "No objects were detected. "
+                "You can still try semantic search on sampled frames."
             )
 
 
 # ==================================================
-# 12. OBJECT SEARCH AND DASHBOARD
+# 13. OBJECT SEARCH AND DASHBOARD
 # ==================================================
 
 if st.session_state["aura_rows"]:
@@ -749,6 +826,7 @@ if st.session_state["aura_rows"]:
     )
 
     st.divider()
+
     st.header("AI Search Results")
 
     col1, col2, col3 = st.columns(3)
@@ -769,6 +847,7 @@ if st.session_state["aura_rows"]:
     )
 
     st.divider()
+
     st.subheader("Object Search")
 
     search = st.text_input(
@@ -776,9 +855,10 @@ if st.session_state["aura_rows"]:
         placeholder="Example: car, chair, bottle"
     )
 
-    video_options = [
-        "All Videos"
-    ] + sorted(results_df["Video"].unique().tolist())
+    video_options = (
+        ["All Videos"]
+        + sorted(results_df["Video"].unique().tolist())
+    )
 
     selected_video = st.selectbox(
         "Filter by video",
@@ -830,6 +910,7 @@ if st.session_state["aura_rows"]:
     # --------------------------------------------------
 
     st.divider()
+
     st.subheader("Object Frequency Analysis")
 
     if not filtered.empty:
@@ -850,15 +931,354 @@ if st.session_state["aura_rows"]:
 
     else:
 
-        st.info("No observations match the selected filters.")
+        st.info(
+            "No observations match the selected filters."
+        )
 
     # --------------------------------------------------
-    # CONFIDENCE CHART
+    # CONFIDENCE ANALYSIS
     # --------------------------------------------------
 
     st.divider()
+
     st.subheader("Detection Confidence Analysis")
 
     if not filtered.empty:
 
-       
+        confidence_summary = (
+            filtered.groupby("Object")["Confidence"]
+            .mean()
+            .reset_index()
+            .sort_values(
+                "Confidence",
+                ascending=False
+            )
+        )
+
+        st.bar_chart(
+            confidence_summary.set_index("Object")
+        )
+
+    else:
+
+        st.info(
+            "No confidence data available for the selected filters."
+        )
+
+    # --------------------------------------------------
+    # VIDEO SUMMARY
+    # --------------------------------------------------
+
+    st.divider()
+
+    st.subheader("Video-wise Analysis")
+
+    if not filtered.empty:
+
+        video_summary = (
+            filtered.groupby("Video")
+            .agg(
+                Observations=("Object", "count"),
+                Unique_Objects=("Object", "nunique"),
+                Average_Confidence=("Confidence", "mean")
+            )
+            .reset_index()
+        )
+
+        st.dataframe(
+            video_summary,
+            use_container_width=True,
+            hide_index=True
+        )
+
+    else:
+
+        st.info(
+            "No video summary available."
+        )
+
+    # --------------------------------------------------
+    # DETECTION FRAME GALLERY
+    # --------------------------------------------------
+
+    st.divider()
+
+    st.subheader("Detection Frame Gallery")
+
+    gallery = st.session_state["aura_frames"]
+
+    if gallery:
+
+        gallery_count = min(
+            len(gallery),
+            12
+        )
+
+        st.caption(
+            f"Showing up to {gallery_count} detection frames."
+        )
+
+        for start in range(0, gallery_count, 3):
+
+            cols = st.columns(3)
+
+            for col, item in zip(
+                cols,
+                gallery[start:start + 3]
+            ):
+
+                with col:
+
+                    st.image(
+                        item["image"],
+                        use_container_width=True
+                    )
+
+                    st.caption(
+                        f'{item["video"]} | '
+                        f'{item["timestamp"]} s'
+                    )
+
+                    st.write(
+                        "Objects: "
+                        + ", ".join(item["objects"])
+                    )
+
+    else:
+
+        st.info(
+            "No detection frames available."
+        )
+
+    # --------------------------------------------------
+    # DOWNLOAD REPORTS
+    # --------------------------------------------------
+
+    st.divider()
+
+    st.header("Download Analysis Reports")
+
+    csv_data = filtered.to_csv(
+        index=False
+    ).encode("utf-8")
+
+    st.download_button(
+        "Download CSV Report",
+        data=csv_data,
+        file_name="HK_AURA_AI_Report.csv",
+        mime="text/csv",
+        use_container_width=True
+    )
+
+    if not filtered.empty:
+
+        report_summary = (
+            filtered.groupby("Object")
+            .size()
+            .reset_index(name="Observations")
+            .sort_values(
+                "Observations",
+                ascending=False
+            )
+        )
+
+        try:
+
+            pdf_data = create_pdf(
+                filtered,
+                report_summary
+            )
+
+            st.download_button(
+                "Download PDF Report",
+                data=pdf_data,
+                file_name="HK_AURA_AI_Report.pdf",
+                mime="application/pdf",
+                use_container_width=True
+            )
+
+        except Exception as error:
+
+            st.error(
+                f"PDF generation failed: {error}"
+            )
+
+
+# ==================================================
+# 14. SEMANTIC VISUAL SEARCH
+# ==================================================
+
+st.divider()
+
+st.header("Semantic Visual Search")
+
+st.write(
+    "Search sampled video frames using a natural-language description."
+)
+
+if not SEMANTIC_AVAILABLE:
+
+    st.warning(
+        "Semantic search module is unavailable."
+    )
+
+    st.caption(
+        str(SEMANTIC_ERROR)
+    )
+
+elif not st.session_state["semantic_frames"]:
+
+    st.info(
+        "Upload and analyse videos first to enable semantic search."
+    )
+
+else:
+
+    semantic_query = st.text_input(
+        "Describe what you want to find",
+        placeholder="Example: a person riding a bicycle",
+        key="semantic_query"
+    )
+
+    top_k = st.slider(
+        "Number of search results",
+        min_value=1,
+        max_value=10,
+        value=5
+    )
+
+    if st.button(
+        "Search Video Frames",
+        type="primary"
+    ):
+
+        if not semantic_query.strip():
+
+            st.warning(
+                "Enter a search description first."
+            )
+
+        else:
+
+            try:
+
+                with st.spinner(
+                    "Loading AI semantic model and searching frames..."
+                ):
+
+                    semantic_results = search_video_frames(
+                        semantic_query.strip(),
+                        st.session_state["semantic_frames"],
+                        top_k=top_k
+                    )
+
+                st.session_state["semantic_results"] = (
+                    semantic_results
+                )
+
+            except Exception as error:
+
+                st.error(
+                    f"Semantic search failed: {error}"
+                )
+
+    for result in st.session_state.get(
+        "semantic_results",
+        []
+    ):
+
+        st.markdown("---")
+
+        st.write(
+            f'**Video:** {result["video"]}'
+        )
+
+        st.write(
+            f'**Timestamp:** {result["timestamp"]} seconds'
+        )
+
+        st.write(
+            "**Similarity score:** "
+            f'{float(result["similarity"]):.4f}'
+        )
+
+        st.image(
+            result["image"],
+            caption="Matching video frame",
+            use_container_width=True
+        )
+
+
+# ==================================================
+# 15. ANALYSIS INFORMATION
+# ==================================================
+
+if st.session_state["analysis_meta"]:
+
+    st.divider()
+
+    st.subheader("Analysis Session Information")
+
+    meta = st.session_state["analysis_meta"]
+
+    col1, col2, col3 = st.columns(3)
+
+    col1.metric(
+        "Completed Videos",
+        meta.get("completed_videos", 0)
+    )
+
+    col2.metric(
+        "Selected Videos",
+        meta.get("selected_videos", 0)
+    )
+
+    col3.metric(
+        "Sampled Frames",
+        meta.get("sampled_frames", 0)
+    )
+
+
+# ==================================================
+# 16. CLEAR RESULTS
+# ==================================================
+
+st.divider()
+
+with st.expander("Reset Analysis"):
+
+    st.warning(
+        "This clears the current analysis results from the app session."
+    )
+
+    if st.button(
+        "Clear All Analysis Results",
+        type="secondary"
+    ):
+
+        for key, value in DEFAULT_STATE.items():
+            st.session_state[key] = value
+
+        st.rerun()
+
+
+# ==================================================
+# 17. FOOTER
+# ==================================================
+
+st.divider()
+
+st.caption(
+    "HK AURA AI | One Vision. One Intelligence."
+)
+
+st.caption(
+    "This prototype analyses uploaded video frames for visual information. "
+    "Use only footage you have permission to analyse. "
+    "It does not identify people or provide identity recognition."
+)
+
+st.caption(
+    "Session time: "
+    + datetime.now().strftime("%d %b %Y, %I:%M %p")
+        )
