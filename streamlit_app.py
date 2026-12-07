@@ -1013,7 +1013,7 @@ else:
             "Minimum similarity threshold",
             min_value=0.20,
             max_value=0.60,
-            value=0.35,
+            value=0.20,
             step=0.01,
             key="aura_semantic_strict_threshold"
         )
@@ -1075,7 +1075,7 @@ else:
                             result.get("verification_status", "")
                         ).strip().lower()
 
-                        if verification != "Required objects detected":
+                        if verification != "required objects detected":
                             rejected_count += 1
                             continue
 
