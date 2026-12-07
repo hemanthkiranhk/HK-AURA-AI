@@ -2113,34 +2113,15 @@ if st.button(
 
 st.divider()
 
+render_aura_scanner()
 
-st.markdown("""
-<div style="
-    background: linear-gradient(135deg, #111827, #263449);
-    padding: 28px 16px;
-    border-radius: 16px;
-    text-align: center;
-    color: white;
-    box-shadow: 0 8px 25px rgba(0,0,0,0.25);
-">
-    <h1 style="
-        letter-spacing: 4px;
-        margin-bottom: 10px;
-        font-weight: 800;
-    ">
-        HK AURA AI
-    </h1>
+st.divider()
 
-    <h4 style="margin-bottom: 12px;">
-        One Vision. One Intelligence.
-    </h4>
+st.title("HK AURA AI")
+st.subheader("One Vision. One Intelligence.")
 
-    <p style="font-size: 14px; opacity: 0.85;">
-        AI-Powered Visual Analysis and Video Information Retrieval
-    </p>
+st.write("AI-Powered Visual Analysis and Video Information Retrieval")
 
-    <p style="font-size: 11px; opacity: 0.65;">
-        Student Innovation Prototype
-    </p>
-</div>
-""", unsafe_allow_html=True)
+st.caption("Student Innovation Prototype")
+
+st.divider()
