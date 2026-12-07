@@ -80,8 +80,6 @@ except Exception as error:
     AI_ERROR = str(error)
 
 
-
-
 try:
     from search_engine import unified_visual_search
     from semantic_search import (
@@ -94,10 +92,16 @@ try:
 
 except Exception as error:
     SEMANTIC_AVAILABLE = False
-    SEMANTIC_ERROR = str(error)
-    print("AURA SEMANTIC IMPORT ERROR:", SEMANTIC_ERROR)
+    SEMANTIC_ERROR = repr(error)
+
+
+st.error(f"Import error: {SEMANTIC_ERROR}")
+
     
-    
+
+
+
+
 
 # ==================================================
 # 3. APPLICATION CONSTANTS
