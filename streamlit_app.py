@@ -678,6 +678,8 @@ if uploaded_files:
         st.session_state["semantic_frames"] = semantic_frames
         st.session_state["semantic_results"] = []
         st.session_state["semantic_last_query"] = ""
+        st.session_state["semantic_search_results"] = []
+st.session_state["semantic_search_error"] = None
 
         st.session_state["analysis_meta"] = {
             "completed_videos": completed_videos,
