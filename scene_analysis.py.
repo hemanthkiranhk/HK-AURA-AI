@@ -1,0 +1,158 @@
+
+# ==================================================
+# HK AURA AI — SCENE ANALYSIS ENGINE
+# ==================================================
+
+import math
+import numpy as np
+
+from object_detection import detect_objects
+
+
+def analyze_scene(image, confidence=0.25):
+
+    if image is None or not isinstance(image, np.ndarray):
+        return {
+            "success": False,
+            "objects": [],
+            "reason": "Invalid image"
+        }
+
+    if image.size == 0:
+        return {
+            "success": False,
+            "objects": [],
+            "reason": "Empty image"
+        }
+
+    try:
+
+        detections = detect_objects(
+            image,
+            confidence
+        )
+
+        height, width = image.shape[:2]
+
+        objects = []
+
+        for detection in detections:
+
+            label = str(detection["object"])
+
+            x1, y1, x2, y2 = map(
+                float,
+                detection["box"]
+            )
+
+            center_x = (x1 + x2) / 2
+            center_y = (y1 + y2) / 2
+
+            objects.append({
+                "label": label,
+                "confidence": float(
+                    detection["confidence"]
+                ),
+                "box": [
+                    x1, y1, x2, y2
+                ],
+                "center": [
+                    center_x, center_y
+                ]
+            })
+
+        return {
+            "success": True,
+            "image_width": width,
+            "image_height": height,
+            "objects": objects,
+            "object_count": len(objects)
+        }
+
+    except Exception as error:
+
+        return {
+            "success": False,
+            "objects": [],
+            "reason": str(error)
+        }
+
+
+# ==================================================
+# SPATIAL RELATIONSHIP CHECK
+# ==================================================
+
+def check_spatial_relation(
+    scene,
+    first_object,
+    second_object,
+    relation="near"
+):
+
+    if not scene.get("success"):
+        return False
+
+    objects = scene.get("objects", [])
+
+    first_matches = [
+        obj for obj in objects
+        if obj["label"].lower() == first_object.lower()
+    ]
+
+    second_matches = [
+        obj for obj in objects
+        if obj["label"].lower() == second_object.lower()
+    ]
+
+    if not first_matches or not second_matches:
+        return False
+
+    width = scene["image_width"]
+    height = scene["image_height"]
+
+    diagonal = math.sqrt(
+        width ** 2 + height ** 2
+    )
+
+    for first in first_matches:
+
+        for second in second_matches:
+
+            if first is second:
+                continue
+
+            ax, ay = first["center"]
+            bx, by = second["center"]
+
+            distance = math.sqrt(
+                (ax - bx) ** 2
+                + (ay - by) ** 2
+            )
+
+            if relation == "near":
+
+                if distance / diagonal <= 0.25:
+                    return True
+
+            elif relation == "left":
+
+                if ax < bx:
+                    return True
+
+            elif relation == "right":
+
+                if ax > bx:
+                    return True
+
+            elif relation == "above":
+
+                if ay < by:
+                    return True
+
+            elif relation == "below":
+
+                if ay > by:
+                    return True
+
+    return False
+    
