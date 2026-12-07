@@ -1,4 +1,3 @@
-
 import streamlit as st
 import cv2
 import tempfile
@@ -22,14 +21,10 @@ from reportlab.platypus import (
     TableStyle
 )
 
-# ==================================================
-# 1. PAGE CONFIGURATION
-# ==================================================
-
-st.set_page_config(
-    apply_theme()
-
-    from visual_theme import apply_theme, render_brand_header
+from visual_theme import (
+    apply_theme,
+    render_brand_header
+)
 
 from ui_components import (
     render_section_header,
@@ -39,13 +34,19 @@ from ui_components import (
     render_empty_state,
     render_image_caption
 )
+
+# ==================================================
+# 1. PAGE CONFIGURATION
+# ==================================================
+
+st.set_page_config(
     page_title="HK AURA AI",
     page_icon="🔍",
     layout="wide",
     initial_sidebar_state="expanded"
 )
 
-
+apply_theme()
 
 # ==================================================
 # 2. AI MODULES
@@ -435,23 +436,25 @@ DEFAULT_STATE = {
 
 for key, value in DEFAULT_STATE.items():
     if key not in st.session_state:
-        st.session_state[key] = value.copy() if isinstance(value, (list, dict)) else value
+        st.session_state[key] = (
+            value.copy()
+            if isinstance(value, (list, dict))
+            else value
+        )
 
 
 # ==================================================
 # 7. HEADER
 # ==================================================
 
-st.title("🔍 HK AURA AI")
+render_brand_header()
 
-st.subheader(TAGLINE)
-
-st.write(DESCRIPTION)
-
-st.caption(
-    "AI-powered object detection and semantic visual search."
+render_section_header(
+    "Visual Search Dashboard",
+    "AI-powered object detection and semantic video retrieval."
 )
 
+st.caption(DESCRIPTION)
 st.divider()
 
 
@@ -461,9 +464,7 @@ st.divider()
 
 with st.sidebar:
     st.title(APP_NAME)
-
     st.caption(TAGLINE)
-
     st.divider()
 
     st.subheader("Platform")
@@ -476,7 +477,6 @@ with st.sidebar:
     st.divider()
 
     st.caption("Prototype Version")
-
     st.caption(
         "Use footage you have permission to analyse."
     )
@@ -486,29 +486,48 @@ with st.sidebar:
 # 9. AI STATUS
 # ==================================================
 
-st.header("Visual Search Dashboard")
+render_section_header(
+    "System Status",
+    "Monitor the availability of the AI modules."
+)
 
 if not AI_AVAILABLE:
+    render_status(
+        "Object Detection",
+        "Unavailable",
+        "#ff5555"
+    )
+
     st.error(
         "AI detection module could not be loaded."
     )
 
     st.code(AI_ERROR or "Unknown import error")
-
     st.stop()
 
-st.success(
-    "Object detection module loaded successfully."
+render_status(
+    "Object Detection",
+    "Online",
+    "#35d9ff"
 )
 
 if SEMANTIC_AVAILABLE:
-    st.success(
-        "Semantic search module is available."
+    render_status(
+        "Semantic Search",
+        "Online",
+        "#35d9ff"
     )
 else:
+    render_status(
+        "Semantic Search",
+        "Unavailable",
+        "#ffb347"
+    )
+
     st.warning(
         "Semantic search is currently unavailable."
     )
+
     st.caption(str(SEMANTIC_ERROR))
 
 
@@ -786,9 +805,8 @@ if uploaded_files:
             st.warning(
                 "No objects were detected. "
                 "You can still try semantic search on sampled frames."
-    )
-    
-# ==================================================
+)
+        # ==================================================
 # 13. OBJECT SEARCH AND DASHBOARD
 # ==================================================
 
@@ -814,24 +832,28 @@ if st.session_state["aura_rows"]:
 
     st.divider()
 
-    st.header("AI Search Results")
-
-    col1, col2, col3 = st.columns(3)
-
-    col1.metric(
-        "Total Observations",
-        len(results_df)
+    render_section_header(
+        "AI Search Results",
+        "Explore and filter detected objects across uploaded videos."
     )
 
-    col2.metric(
-        "Videos Analysed",
-        results_df["Video"].nunique()
-    )
-
-    col3.metric(
-        "Object Categories",
-        results_df["Object"].nunique()
-    )
+    render_metric_cards([
+        (
+            "Total Observations",
+            len(results_df),
+            "Detected object records"
+        ),
+        (
+            "Videos Analysed",
+            results_df["Video"].nunique(),
+            "Uploaded video files"
+        ),
+        (
+            "Object Categories",
+            results_df["Object"].nunique(),
+            "Unique detected classes"
+        )
+    ])
 
     st.divider()
 
@@ -1008,7 +1030,7 @@ if st.session_state["aura_rows"]:
                         + ", ".join(item["objects"])
                     )
     else:
-        st.info(
+        render_empty_state(
             "No detection frames available."
         )
 
@@ -1016,7 +1038,10 @@ if st.session_state["aura_rows"]:
 
     st.divider()
 
-    st.header("Download Analysis Reports")
+    render_section_header(
+        "Download Analysis Reports",
+        "Export the filtered analysis data."
+    )
 
     csv_data = filtered.to_csv(
         index=False
@@ -1067,7 +1092,10 @@ if st.session_state["aura_rows"]:
 
 st.divider()
 
-st.header("Semantic Visual Search")
+render_section_header(
+    "Semantic Visual Search",
+    "Find relevant frames using natural-language descriptions."
+)
 
 st.write(
     "Search sampled video frames using natural-language descriptions."
@@ -1083,7 +1111,7 @@ if not SEMANTIC_AVAILABLE:
     )
 
 elif not st.session_state["semantic_frames"]:
-    st.info(
+    render_empty_state(
         "Upload and analyse videos first to enable semantic search."
     )
 
@@ -1151,6 +1179,7 @@ else:
 
             except Exception as error:
                 st.session_state["semantic_results"] = []
+
                 st.session_state["semantic_last_query"] = (
                     semantic_query.strip()
                 )
@@ -1311,26 +1340,30 @@ else:
 if st.session_state["analysis_meta"]:
     st.divider()
 
-    st.subheader("Analysis Session Information")
+    render_section_header(
+        "Analysis Session Information",
+        "Summary of the most recent analysis session."
+    )
 
     meta = st.session_state["analysis_meta"]
 
-    col1, col2, col3 = st.columns(3)
-
-    col1.metric(
-        "Completed Videos",
-        meta.get("completed_videos", 0)
-    )
-
-    col2.metric(
-        "Selected Videos",
-        meta.get("selected_videos", 0)
-    )
-
-    col3.metric(
-        "Sampled Frames",
-        meta.get("sampled_frames", 0)
-    )
+    render_metric_cards([
+        (
+            "Completed Videos",
+            meta.get("completed_videos", 0),
+            "Successfully processed"
+        ),
+        (
+            "Selected Videos",
+            meta.get("selected_videos", 0),
+            "Uploaded files"
+        ),
+        (
+            "Sampled Frames",
+            meta.get("sampled_frames", 0),
+            "Frames available for search"
+        )
+    ])
 
     if meta.get("completed_at"):
         try:
@@ -1393,5 +1426,4 @@ st.caption(
 st.caption(
     "Session time: "
     + datetime.now().strftime("%d %b %Y, %I:%M %p")
-    )
-            
+                               )
