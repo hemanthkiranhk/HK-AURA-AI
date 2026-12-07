@@ -673,13 +673,14 @@ if uploaded_files:
                 if temp_path and os.path.exists(temp_path):
                     os.remove(temp_path)
 
+        
         st.session_state["aura_rows"] = all_rows
         st.session_state["aura_frames"] = matching_frames
         st.session_state["semantic_frames"] = semantic_frames
         st.session_state["semantic_results"] = []
         st.session_state["semantic_last_query"] = ""
         st.session_state["semantic_search_results"] = []
-st.session_state["semantic_search_error"] = None
+        st.session_state["semantic_search_error"] = None
 
         st.session_state["analysis_meta"] = {
             "completed_videos": completed_videos,
@@ -687,6 +688,8 @@ st.session_state["semantic_search_error"] = None
             "sampled_frames": len(semantic_frames),
             "completed_at": datetime.now().isoformat()
         }
+        
+        
 
         progress.progress(1.0)
         status.success("Video analysis process completed.")
