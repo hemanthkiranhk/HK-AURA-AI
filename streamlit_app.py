@@ -95,7 +95,7 @@ try:
 except Exception as error:
     SEMANTIC_AVAILABLE = False
     SEMANTIC_ERROR = str(error)
-    
+        st.error(f"Semantic module import failed: {SEMANTIC_ERROR}")
     
 
 # ==================================================
