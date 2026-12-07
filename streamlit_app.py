@@ -385,14 +385,18 @@ def create_pdf(data, summary):
 # 6. SESSION STATE
 # ==================================================
 
+
 DEFAULT_STATE = {
     "aura_rows": [],
     "aura_frames": [],
     "semantic_frames": [],
     "semantic_results": [],
+    "semantic_search_results": [],
+    "semantic_search_error": None,
     "semantic_last_query": "",
     "analysis_meta": {}
 }
+
 
 for key, value in DEFAULT_STATE.items():
     if key not in st.session_state:
