@@ -2123,5 +2123,6 @@ st.subheader("One Vision. One Intelligence.")
 st.write("AI-Powered Visual Analysis and Video Information Retrieval")
 
 st.caption("Student Innovation Prototype")
+st.caption("Presented by Hemanth Kiran")
 
 st.divider()
