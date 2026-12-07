@@ -1148,7 +1148,15 @@ elif st.session_state.get("semantic_search_results"):
 
         st.divider()
 
-        st.markdown(f"### Verified Candidate {index}")
+        status = result.get("verification_status", "")
+
+if status == "Required objects detected":
+    st.markdown(f"### Object-Verified Candidate {index}")
+    st.success("Required object classes detected")
+
+else:
+    st.markdown(f"### Semantic Candidate {index}")
+    st.info("Visual similarity match — object verification not established")
 
         st.success("Required object classes detected")
 
