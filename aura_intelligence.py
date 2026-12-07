@@ -481,6 +481,76 @@ def evaluate_object_evidence(
             else "Not requested"
         ),
 
+
+        
+# ============================================================
+# HK AURA AI — UNIFIED VISUAL INTELLIGENCE
+# PART 3: FRAME-LEVEL QUERY ANALYSIS
+# ============================================================
+
+def analyze_frame_for_query(image, query):
+
+    search_request = understand_search_request(query)
+
+    if not search_request.get("success"):
+        return {
+            "success": False,
+            "error": search_request.get("error")
+        }
+
+    image_analysis = analyze_image(image)
+
+    if not image_analysis.get("success"):
+        return {
+            "success": False,
+            "error": "Visual analysis could not be completed"
+        }
+
+    evidence = evaluate_object_evidence(
+        image_analysis,
+        search_request
+    )
+
+    return {
+        "success": True,
+        "aura_version": AURA_VERSION,
+        "query": query,
+        "detected_objects": evidence.get(
+            "detected_objects", []
+        ),
+        "matched_objects": evidence.get(
+            "matched_objects", []
+        ),
+        "missing_objects": evidence.get(
+            "missing_objects", []
+        ),
+        "object_verified": evidence.get(
+            "verified", False
+        ),
+        "activities": {
+            "requested": search_request.get(
+                "requested_activities", []
+            ),
+            "status": "Not yet verified"
+        },
+        "attributes": {
+            "requested": search_request.get(
+                "requested_attributes", []
+            ),
+            "status": "Not yet verified"
+        },
+        "relations": {
+            "requested": search_request.get(
+                "requested_relations", []
+            ),
+            "status": "Not yet verified"
+        },
+        "image_information": image_analysis.get(
+            "visual_information", {}
+        )
+    }
+    
+
         "relation_verification": (
             "Requires spatial analysis"
             if search_request.get("requested_relations")
