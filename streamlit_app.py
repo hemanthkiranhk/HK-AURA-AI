@@ -653,16 +653,24 @@ for key, value in DEFAULT_STATE.items():
 # 9. BRAND HEADER
 # ==================================================
 
-render_brand_header()
-
 render_aura_scanner()
 
-render_section_header(
-    "HK AURA AI",
-    "Unified visual intelligence and video analysis platform."
-)
-
-st.caption(DESCRIPTION)
+st.markdown("""
+<div style="
+    background: linear-gradient(135deg, #111827, #263449);
+    padding: 25px;
+    border-radius: 15px;
+    text-align: center;
+    color: white;
+">
+    <h1 style="letter-spacing: 3px; margin-bottom: 8px;">
+        HK AURA AI
+    </h1>
+    <h4>One Vision. One Intelligence.</h4>
+    <p>AI-Powered Visual Analysis and Video Information Retrieval</p>
+    <small>Student Innovation Prototype</small>
+</div>
+""", unsafe_allow_html=True)
 
 st.divider()
 
