@@ -26,7 +26,12 @@ from reportlab.platypus import (
 
 from visual_theme import (
     apply_theme,
-    render_aura_scanner()
+    render_brand_header
+)
+
+from aura_fx import (
+    apply_aura_fx,
+    render_aura_scanner
 )
 
 from ui_components import (
