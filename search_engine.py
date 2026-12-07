@@ -3,7 +3,7 @@
 # HK AURA AI — UNIFIED SEARCH ENGINE
 # CONNECTED VISUAL INTELLIGENCE
 # ==================================================
-
+from result_filter import filter_candidates
 from semantic_search import search_video_frames
 from pose_verification import PoseVerifier
 
