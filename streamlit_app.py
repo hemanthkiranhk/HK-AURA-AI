@@ -35,6 +35,9 @@ from ui_components import (
     render_image_caption
 )
 
+from aura_fx import apply_aura_fx, 
+render_aura_scanner
+
 # ==================================================
 # 1. PAGE CONFIGURATION
 # ==================================================
@@ -47,6 +50,7 @@ st.set_page_config(
 )
 
 apply_theme()
+apply_aura_fx()
 
 # ==================================================
 # 2. AI MODULES
