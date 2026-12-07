@@ -1,16 +1,17 @@
 
 # ==================================================
 # HK AURA AI — UNIFIED SEARCH ENGINE
+# CONNECTED VISUAL INTELLIGENCE
 # ==================================================
 
 from semantic_search import search_video_frames
-
 from pose_verification import PoseVerifier
 
-from scene_analysis import analyze_scene
-
-from result_filter import filter_candidates
-
+from aura_intelligence import (
+    understand_search_request,
+    analyze_image,
+    evaluate_object_evidence
+)
 
 # ==================================================
 # INITIALISE POSTURE VERIFIER
@@ -20,7 +21,6 @@ _pose_verifier = None
 
 
 def get_pose_verifier():
-
     global _pose_verifier
 
     if _pose_verifier is None:
@@ -42,21 +42,28 @@ def unified_visual_search(
     require_standing=False
 ):
 
-    required_objects = required_objects or []
-
-    if not query or not query.strip():
-
-        raise ValueError(
-            "Search description cannot be empty."
-        )
+    if not isinstance(query, str) or not query.strip():
+        raise ValueError("Search description cannot be empty.")
 
     if not frames:
-
         return []
 
-    # ------------------------------------------
-    # STEP 1: SEMANTIC RETRIEVAL
-    # ------------------------------------------
+    # STEP 1: UNDERSTAND USER QUERY
+
+    search_request = understand_search_request(query)
+
+    if not search_request.get("success"):
+        return []
+
+    detected_requirements = search_request.get(
+        "requested_objects", []
+    )
+
+    required_objects = list(dict.fromkeys(
+        (required_objects or []) + detected_requirements
+    ))
+
+    # STEP 2: SEMANTIC VIDEO SEARCH
 
     candidates = search_video_frames(
         query.strip(),
@@ -69,9 +76,7 @@ def unified_visual_search(
 
     verified_candidates = []
 
-    # ------------------------------------------
-    # STEP 2: OBJECT AND POSTURE ANALYSIS
-    # ------------------------------------------
+    # STEP 3: VISUAL INTELLIGENCE ANALYSIS
 
     for candidate in candidates:
 
@@ -82,15 +87,49 @@ def unified_visual_search(
 
         try:
 
-            # Scene analysis
-            scene = analyze_scene(
-                image,
-                confidence=0.25
+            image_analysis = analyze_image(image)
+
+            if not image_analysis.get("success"):
+                candidate["verification_status"] = (
+                    "Visual analysis unavailable"
+                )
+                continue
+
+            object_evidence = evaluate_object_evidence(
+                image_analysis,
+                search_request
             )
 
-            candidate["scene"] = scene
+            detected_objects = (
+                image_analysis
+                .get("object_analysis", {})
+                .get("objects", [])
+            )
 
-            # Posture analysis
+            scene_objects = []
+
+            for item in detected_objects:
+
+                box = item.get("bounding_box", [])
+
+                scene_objects.append({
+                    "label": item.get("label", "unknown"),
+                    "confidence": item.get("confidence", 0),
+                    "box": box
+                })
+
+            candidate["scene"] = {
+                "success": True,
+                "objects": scene_objects,
+                "object_count": len(scene_objects)
+            }
+
+            candidate["object_evidence"] = object_evidence
+
+            candidate["query_understanding"] = search_request
+
+            # STEP 4: OPTIONAL POSTURE ANALYSIS
+
             if require_standing:
 
                 posture = get_pose_verifier().verify_standing(
@@ -106,25 +145,39 @@ def unified_visual_search(
 
             candidate["posture"] = posture
 
+            # STEP 5: STRICT OBJECT FILTERING
+
+            if required_objects and not object_evidence.get("verified"):
+                continue
+
+            if require_standing and not posture.get("verified"):
+                continue
+
+            # Activities, attributes and relations are not
+            # automatically verified by object detection.
+
+            candidate["unverified_query_parts"] = {
+                "activities": search_request.get(
+                    "requested_activities", []
+                ),
+                "attributes": search_request.get(
+                    "requested_attributes", []
+                ),
+                "relations": search_request.get(
+                    "requested_relations", []
+                )
+            }
+
             verified_candidates.append(candidate)
 
         except Exception as error:
 
             candidate["verification_error"] = str(error)
+            candidate["verification_status"] = (
+                "Verification failed"
+            )
 
-            candidate["scene"] = {
-                "success": False,
-                "objects": []
-            }
-
-            candidate["posture"] = {
-                "verified": False,
-                "reason": "Verification failed"
-            }
-
-    # ------------------------------------------
-    # STEP 3: STRICT FILTERING
-    # ------------------------------------------
+    # STEP 6: RANK AND FILTER RESULTS
 
     results = filter_candidates(
         candidates=verified_candidates,
@@ -134,9 +187,5 @@ def unified_visual_search(
         maximum_results=maximum_results
     )
 
-    # ------------------------------------------
-    # STEP 4: RETURN RESULTS
-    # ------------------------------------------
-
     return results
-  
+    
