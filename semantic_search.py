@@ -17,9 +17,6 @@ BATCH_SIZE = 8
 DETECTION_CONFIDENCE = 0.25
 
 
-# Each group represents alternative YOLO object classes.
-# A frame must contain at least one class from every detected group.
-
 OBJECT_GROUPS = {
     "person": {"person"},
     "people": {"person"},
@@ -43,13 +40,13 @@ OBJECT_GROUPS = {
     "bag": {"handbag", "backpack", "suitcase"},
     "ball": {"sports ball"},
     "sports ball": {"sports ball"},
-    "bus": {"bus"},
     "train": {"train"},
-    "motorcycle": {"motorcycle"},
 }
 
 
-@st.cache_resource(show_spinner="Loading HK AURA AI visual intelligence...")
+@st.cache_resource(
+    show_spinner="Loading HK AURA AI visual intelligence..."
+)
 def load_clip_model():
 
     from transformers import CLIPProcessor, CLIPModel
@@ -81,10 +78,10 @@ def convert_frame(frame):
     if frame.size == 0:
         return None
 
-    if len(frame.shape) == 2:
+    if frame.ndim == 2:
         return Image.fromarray(frame).convert("RGB")
 
-    if len(frame.shape) == 3:
+    if frame.ndim == 3:
 
         if frame.shape[2] == 3:
             return Image.fromarray(
@@ -93,8 +90,8 @@ def convert_frame(frame):
 
         if frame.shape[2] == 4:
             return Image.fromarray(
-                cv2.cvtColor(frame, cv2.COLOR_BGRA2RGBA)
-            ).convert("RGB")
+                cv2.cvtColor(frame, cv2.COLOR_BGRA2RGB)
+            )
 
     return None
 
@@ -133,7 +130,6 @@ def get_required_object_groups(query):
     query = query.lower()
     groups = []
 
-    # Longest phrases first to avoid partial phrase matches.
     phrases = sorted(
         OBJECT_GROUPS.keys(),
         key=len,
@@ -151,7 +147,6 @@ def get_required_object_groups(query):
             if group not in groups:
                 groups.append(group)
 
-            # Remove matched phrase to avoid duplicate matches.
             query = re.sub(pattern, " ", query)
 
     return groups
@@ -191,6 +186,20 @@ def verify_frame_objects(image, required_groups):
         matched_objects.extend(sorted(matches))
 
     return True, sorted(set(matched_objects))
+    
+def build_search_prompts(query):
+
+    query = query.strip()
+
+    prompts = [
+        query,
+        f"A photo showing {query}.",
+        f"A video frame containing {query}.",
+        f"A clear scene of {query}."
+    ]
+
+    # Remove duplicate prompts.
+    return list(dict.fromkeys(prompts))
 
 
 def search_video_frames(
@@ -199,10 +208,10 @@ def search_video_frames(
     top_k: int = 5
 ):
 
-    if not query or not query.strip():
+    if not isinstance(query, str) or not query.strip():
         return []
 
-    if not frames or top_k <= 0:
+    if not isinstance(frames, list) or top_k <= 0:
         return []
 
     valid_frames = []
@@ -232,9 +241,7 @@ def search_video_frames(
 
         for start in range(0, len(pil_images), BATCH_SIZE):
 
-            batch = pil_images[
-                start:start + BATCH_SIZE
-            ]
+            batch = pil_images[start:start + BATCH_SIZE]
 
             inputs = processor(
                 images=batch,
@@ -251,17 +258,17 @@ def search_video_frames(
                 inputs
             )
 
-            image_embeddings.append(
-                features.cpu()
-            )
+            image_embeddings.append(features.cpu())
 
         image_embeddings = torch.cat(
             image_embeddings,
             dim=0
         )
 
+        prompts = build_search_prompts(query)
+
         text_inputs = processor(
-            text=[query.strip()],
+            text=prompts,
             return_tensors="pt",
             padding=True,
             truncation=True
@@ -277,9 +284,16 @@ def search_video_frames(
             text_inputs
         ).cpu()
 
+        # Average prompt embeddings for a more stable query representation.
+        text_embedding = F.normalize(
+            text_features.mean(dim=0, keepdim=True),
+            p=2,
+            dim=-1
+        )
+
         similarities = torch.matmul(
             image_embeddings,
-            text_features.T
+            text_embedding.T
         ).squeeze(1)
 
     scores = similarities.numpy()
@@ -295,6 +309,7 @@ def search_video_frames(
         image = pil_images[index]
 
         matched_objects = []
+        verification_status = "Semantic match only"
 
         if required_groups:
 
@@ -305,18 +320,23 @@ def search_video_frames(
                     required_groups
                 )
 
+                if not verified:
+                    continue
+
+                verification_status = "Required objects detected"
+
             except Exception as error:
 
                 verification_errors += 1
-                print("HK AURA verification error:", error)
 
-                continue
+                print(
+                    "HK AURA verification error:",
+                    error
+                )
 
-            if not verified:
                 continue
 
         results.append({
-
             "video": item.get(
                 "video",
                 "Unknown video"
@@ -336,18 +356,13 @@ def search_video_frames(
 
             "verified_objects": matched_objects,
 
-            "verification_status": (
-                "Required objects detected"
-                if required_groups
-                else "Semantic match only"
-            )
-
+            "verification_status": verification_status
         })
 
     if verification_errors:
         st.warning(
-            "Some frames could not be verified. "
-            "Those frames were excluded from verified results."
+            f"{verification_errors} frames could not be verified "
+            "and were excluded."
         )
 
     results.sort(
@@ -356,4 +371,3 @@ def search_video_frames(
     )
 
     return results[:top_k]
-    
