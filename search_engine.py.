@@ -1,0 +1,187 @@
+
+# ==================================================
+# HK AURA AI — UNIFIED VISUAL SEARCH
+# ==================================================
+
+import re
+
+from search_engine import unified_visual_search
+
+st.divider()
+
+render_section_header(
+    "HK AURA AI — Unified Visual Search",
+    "Search analysed footage using visual descriptions."
+)
+
+st.write(
+    "Describe the objects, visible actions or scene "
+    "you want to find."
+)
+
+search_query = st.text_input(
+    "Search description",
+    placeholder="Example: person standing near a car",
+    key="unified_search_query"
+)
+
+maximum_results = st.slider(
+    "Maximum results",
+    min_value=1,
+    max_value=30,
+    value=10,
+    key="unified_max_results"
+)
+
+minimum_similarity = st.slider(
+    "Minimum similarity",
+    min_value=0.0,
+    max_value=0.60,
+    value=0.0,
+    step=0.01,
+    key="unified_min_similarity"
+)
+
+if st.button(
+    "Search footage",
+    key="run_unified_search"
+):
+
+    if not st.session_state.get("semantic_frames"):
+
+        st.warning(
+            "Analyse videos before starting a search."
+        )
+
+    elif not search_query.strip():
+
+        st.warning(
+            "Enter a visual description first."
+        )
+
+    else:
+
+        # Gender is not inferred from appearance.
+        # Use observable descriptions instead.
+
+        gender_terms = re.compile(
+            r"\b(female|woman|women|girl|male|man|men|boy)\b",
+            re.IGNORECASE
+        )
+
+        normalized_query = gender_terms.sub(
+            "person",
+            search_query
+        )
+
+        if normalized_query != search_query:
+
+            st.info(
+                "Gender is not classified. "
+                "Searching using observable visual features."
+            )
+
+        require_standing = bool(
+            re.search(
+                r"\bstanding\b",
+                normalized_query,
+                re.IGNORECASE
+            )
+        )
+
+        try:
+
+            with st.spinner(
+                "Searching and checking candidate frames..."
+            ):
+
+                results = unified_visual_search(
+                    query=normalized_query,
+                    frames=st.session_state["semantic_frames"],
+                    maximum_results=maximum_results,
+                    minimum_similarity=minimum_similarity,
+                    require_standing=require_standing
+                )
+
+            st.session_state[
+                "unified_search_results"
+            ] = results
+
+            st.success(
+                f"Search completed. {len(results)} results found."
+            )
+
+        except Exception as error:
+
+            st.error(
+                f"Search failed: {error}"
+            )
+
+# ==================================================
+# DISPLAY RESULTS
+# ==================================================
+
+results = st.session_state.get(
+    "unified_search_results",
+    []
+)
+
+if results:
+
+    for index, result in enumerate(results, start=1):
+
+        st.subheader(f"Result #{index}")
+
+        image = result.get("image")
+
+        if image is not None:
+            st.image(
+                image,
+                caption=f"Similarity: {result.get('similarity', 0):.4f}",
+                use_container_width=True
+            )
+
+        st.write(
+            "**Video:**",
+            result.get("video", "Unknown")
+        )
+
+        st.write(
+            "**Timestamp:**",
+            result.get("timestamp", "Unknown")
+        )
+
+        st.write(
+            "**Similarity:**",
+            result.get("similarity", "Unknown")
+        )
+
+        posture = result.get("posture", {})
+
+        if posture.get("verified"):
+            st.success("Standing posture detected")
+        elif require_standing:
+            st.warning("Standing posture was not verified")
+
+        scene = result.get("scene", {})
+
+        if scene.get("success"):
+
+            objects = scene.get("objects", [])
+
+            st.write(
+                "**Detected objects:**",
+                ", ".join(
+                    item.get("label", "")
+                    for item in objects
+                ) or "None"
+            )
+
+        st.divider()
+
+elif st.session_state.get("unified_search_results") == []:
+
+    st.info(
+        "No results passed the selected filters."
+      )
+  
