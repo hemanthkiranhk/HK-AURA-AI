@@ -945,203 +945,6 @@ if st.session_state["aura_rows"]:
             )
 
 
-# ==================================================
-# 14. SEMANTIC VISUAL SEARCH - STRICT MATCH MODE
-# ==================================================
-
-st.divider()
-
-render_section_header(
-    "Semantic Visual Search",
-    "Find relevant frames using natural-language descriptions."
-)
-
-st.write(
-    "Search sampled video frames using natural-language descriptions."
-)
-
-if not SEMANTIC_AVAILABLE:
-    st.warning(
-        "Semantic search module is unavailable."
-    )
-
-    st.caption(str(SEMANTIC_ERROR))
-
-elif not st.session_state["semantic_frames"]:
-    st.info(
-        "Upload and analyse videos first to enable semantic search."
-    )
-
-else:
-    semantic_query = st.text_input(
-        "Describe what you want to find",
-        placeholder="Example: a person standing near a car",
-        key="semantic_query"
-    )
-
-    col1, col2 = st.columns(2)
-
-    with col1:
-        top_k = st.slider(
-            "Maximum candidate results",
-            min_value=1,
-            max_value=10,
-            value=10,
-            key="semantic_top_k"
-        )
-
-    with col2:
-        similarity_threshold = st.slider(
-            "Minimum similarity threshold",
-            min_value=0.10,
-            max_value=0.35,
-            value=0.15,
-            step=0.01,
-            key="semantic_threshold"
-        )
-
-    st.caption(
-        "Strict Match Mode filters candidates below your selected "
-        "similarity threshold. Similarity is a ranking signal, "
-        "not a probability or proof that a frame matches."
-    )
-
-    if st.button(
-        "Search Video Frames",
-        type="primary",
-        use_container_width=True
-    ):
-        if not semantic_query.strip():
-            st.warning(
-                "Enter a search description first."
-            )
-        else:
-            try:
-                with st.spinner(
-                    "Searching and ranking video frames..."
-                ):
-                    semantic_results = search_video_frames(
-                        semantic_query.strip(),
-                        st.session_state["semantic_frames"],
-                        top_k=top_k
-                    )
-
-                st.session_state["semantic_results"] = (
-                    semantic_results
-                )
-
-                st.session_state["semantic_last_query"] = (
-                    semantic_query.strip()
-                )
-
-            except Exception as error:
-                st.session_state["semantic_results"] = []
-
-                st.session_state["semantic_last_query"] = (
-                    semantic_query.strip()
-                )
-
-                st.error(
-                    f"Semantic search failed: {error}"
-                )
-
-    results = st.session_state.get(
-        "semantic_results",
-        []
-    )
-
-    if results:
-        ranked_results = sorted(
-            results,
-            key=lambda item: float(
-                item.get("similarity", 0)
-            ),
-            reverse=True
-        )
-
-        strong_matches = [
-            item for item in ranked_results
-            if float(item.get("similarity", 0))
-            >= similarity_threshold
-        ]
-
-        st.divider()
-        st.subheader("Visual Search Results Gallery")
-
-        if st.session_state.get("semantic_last_query"):
-            st.caption(
-                "Search: "
-                + st.session_state["semantic_last_query"]
-            )
-
-        st.metric(
-            "Candidates passing threshold",
-            len(strong_matches)
-        )
-
-        st.caption(
-            f"Minimum similarity: {similarity_threshold:.2f}"
-        )
-
-        if strong_matches:
-            st.success(
-                f"Showing {len(strong_matches)} candidate frame(s)."
-            )
-
-            for index, result in enumerate(strong_matches):
-                rank = index + 1
-
-                similarity = float(
-                    result.get("similarity", 0)
-                )
-
-                video_name = result.get(
-                    "video",
-                    "Unknown video"
-                )
-
-                timestamp = result.get(
-                    "timestamp",
-                    "Unknown"
-                )
-
-                frame_image = result.get("image")
-
-                with st.container(border=True):
-                    if rank == 1:
-                        st.subheader("BEST RANKED MATCH")
-                    else:
-                        st.subheader(f"Match #{rank}")
-
-                    image_col, details_col = st.columns(
-                        [1.4, 1]
-                    )
-
-                    with image_col:
-                        if frame_image is not None:
-                            st.image(
-                                frame_image,
-                                caption=f"Rank #{rank} — Matching frame",
-                                use_container_width=True
-                            )
-                        else:
-                            st.warning(
-                                "Preview image is unavailable."
-                            )
-
-                    with details_col:
-                        st.metric(
-                            "Similarity Score",
-                            f"{similarity:.4f}"
-                        )
-
-                        st.metric(
-                            "Score on 0–100 scale",
-                            f"{similarity * 100:.2f}"
-                        )
-
-                        st.write("**Video**")
-
 # ==========================================================
 # 14. HK AURA AI — ADVANCED SEMANTIC VISUAL SEARCH
 # ==========================================================
@@ -1150,25 +953,23 @@ st.divider()
 
 render_section_header(
     "Semantic Visual Search",
-    "Advanced natural-language video retrieval and visual intelligence."
+    "Natural-language video retrieval and visual intelligence."
 )
 
-st.caption(
+st.write(
     "Search analysed video frames using natural-language descriptions, "
-    "rank visual candidates and review object-verification information."
+    "rank visual candidates, inspect object verification and export results."
 )
 
 # ----------------------------------------------------------
-# 14.1 SYSTEM AVAILABILITY
+# 14.1 SYSTEM STATUS
 # ----------------------------------------------------------
 
 if not SEMANTIC_AVAILABLE:
 
     st.error("Semantic search module is unavailable.")
 
-    st.code(
-        SEMANTIC_ERROR or "Unknown semantic search error."
-    )
+    st.caption(str(SEMANTIC_ERROR))
 
 elif not st.session_state.get("semantic_frames"):
 
@@ -1179,15 +980,18 @@ elif not st.session_state.get("semantic_frames"):
 else:
 
     # ------------------------------------------------------
-    # 14.2 SEARCH CONTROLS
+    # 14.2 SEARCH CONFIGURATION
     # ------------------------------------------------------
 
-    st.subheader("Search Configuration")
+    render_section_header(
+        "Search Configuration",
+        "Configure your visual retrieval request."
+    )
 
     semantic_query = st.text_input(
-        "Describe the visual content",
-        placeholder="Example: a person standing near a vehicle",
-        key="semantic_query_v2"
+        "Describe what you want to find",
+        placeholder="Example: a person standing near a car",
+        key="aura_semantic_query_final"
     )
 
     col1, col2 = st.columns(2)
@@ -1200,7 +1004,7 @@ else:
             max_value=10,
             value=10,
             step=1,
-            key="semantic_top_k_v2"
+            key="aura_semantic_topk_final"
         )
 
     with col2:
@@ -1209,51 +1013,51 @@ else:
             "Minimum similarity threshold",
             min_value=0.10,
             max_value=0.40,
-            value=0.20,
+            value=0.15,
             step=0.01,
-            key="semantic_threshold_v2"
+            key="aura_semantic_threshold_final"
         )
 
     st.caption(
-        "Similarity scores indicate relative visual similarity. "
-        "They are not probabilities or guaranteed accuracy percentages."
+        "Similarity is a relative ranking signal, not a probability "
+        "or proof of a match. Review the actual frame before drawing conclusions."
     )
 
     # ------------------------------------------------------
     # 14.3 SEARCH EXECUTION
     # ------------------------------------------------------
 
-    search_clicked = st.button(
+    if st.button(
         "Run Semantic Visual Search",
         type="primary",
-        use_container_width=True
-    )
-
-    if search_clicked:
+        use_container_width=True,
+        key="aura_semantic_run_final"
+    ):
 
         if not semantic_query.strip():
 
-            st.warning(
-                "Please enter a search description."
-            )
+            st.warning("Enter a search description first.")
 
         else:
 
             try:
 
                 with st.spinner(
-                    "Initialising visual intelligence and ranking frames..."
+                    "Loading visual search engine and ranking frames..."
                 ):
 
-                    semantic_results = search_video_frames(
+                    new_results = search_video_frames(
                         semantic_query.strip(),
                         st.session_state["semantic_frames"],
                         top_k=top_k
                     )
 
-                st.session_state["semantic_results"] = (
-                    semantic_results
-                )
+                if not isinstance(new_results, list):
+                    raise TypeError(
+                        "Search engine returned an invalid result format."
+                    )
+
+                st.session_state["semantic_results"] = new_results
 
                 st.session_state["semantic_last_query"] = (
                     semantic_query.strip()
@@ -1271,12 +1075,8 @@ else:
 
                 st.session_state["semantic_search_error"] = str(error)
 
-                st.error(
-                    f"Semantic search failed: {error}"
-                )
-
     # ------------------------------------------------------
-    # 14.4 RESULTS PROCESSING
+    # 14.4 LOAD SEARCH STATE
     # ------------------------------------------------------
 
     results = st.session_state.get(
@@ -1294,11 +1094,21 @@ else:
         ""
     )
 
+    # ------------------------------------------------------
+    # 14.5 DISPLAY SEARCH ERRORS
+    # ------------------------------------------------------
+
     if search_error:
 
-        st.error(search_error)
+        st.error("Semantic visual search failed.")
+
+        st.code(str(search_error))
 
     elif results:
+
+        # --------------------------------------------------
+        # 14.6 VALIDATE AND RANK RESULTS
+        # --------------------------------------------------
 
         valid_results = []
 
@@ -1309,9 +1119,7 @@ else:
 
             try:
 
-                score = float(
-                    item.get("similarity", 0)
-                )
+                score = float(item.get("similarity", 0))
 
                 if not np.isfinite(score):
                     continue
@@ -1319,6 +1127,7 @@ else:
                 valid_results.append(item)
 
             except (TypeError, ValueError):
+
                 continue
 
         ranked_results = sorted(
@@ -1342,433 +1151,7 @@ else:
         ]
 
         # --------------------------------------------------
-        # 14.5 SEARCH OVERVIEW
-        # --------------------------------------------------
-
-        st.divider()
-
-        render_section_header(
-            "Search Intelligence Overview",
-            "Summary of the current semantic search."
-        )
-
-        st.caption(
-            "Search description: " + last_query
-        )
-
-        best_score = (
-            float(ranked_results[0]["similarity"])
-            if ranked_results
-            else 0.0
-        )
-
-        average_score = (
-            sum(
-                float(item["similarity"])
-                for item in ranked_results
-            ) / len(ranked_results)
-            if ranked_results
-            else 0.0
-        )
-
-        video_count = len({
-            item.get("video", "Unknown")
-            for item in ranked_results
-        })
-
-        render_metric_cards([
-            (
-                "Retrieved Candidates",
-                len(ranked_results),
-                "Ranked visual frames"
-            ),
-            (
-                "Threshold Matches",
-                len(strong_matches),
-                "Candidates passing threshold"
-            ),
-            (
-                "Best Similarity",
-                f"{best_score:.4f}",
-                "Highest ranking score"
-            ),
-            (
-                "Videos Represented",
-                video_count,
-                "Source video files"
-            )
-        ])
-
-        st.caption(
-            f"Average candidate similarity: {average_score:.4f}"
-        )
-
-        # --------------------------------------------------
-        # 14.6 MATCH RESULTS
-        # --------------------------------------------------
-
-        st.divider()
-
-        render_section_header(
-            "Visual Search Results",
-            "Frames ranked by their similarity to your description."
-        )
-
-        st.caption(
-            f"Minimum threshold: {similarity_threshold:.2f}"
-        )
-
-        if strong_matches:
-
-            st.success(
-                f"{len(strong_matches)} candidate frame(s) passed "
-                "the selected threshold."
-            )
-
-            for index, result in enumerate(strong_matches):
-
-                rank = index + 1
-
-                similarity = float(
-                    result.get("similarity", 0)
-                )
-
-                video_name = result.get(
-                    "video",
-                    "Unknown video"
-                )
-
-                timestamp = result.get(
-                    "timestamp",
-                    "Unknown"
-                )
-
-                frame_image = result.get("image")
-
-                with st.container(border=True):
-
-                    if rank == 1:
-
-                        st.subheader(
-                            "BEST RANKED CANDIDATE"
-                        )
-
-                    else:
-
-                        st.subheader(
-                            f"Candidate #{rank}"
-                        )
-
-                    image_col, details_col = st.columns(
-                        [1.4, 1]
-                    )
-
-                    with image_col:
-
-                        if frame_image is not None:
-
-                            st.image(
-                                frame_image,
-                                caption=f"Search Rank #{rank}",
-                                use_container_width=True
-                            )
-
-                        else:
-
-                            st.warning(
-                                "Frame preview unavailable."
-                            )
-
-                    with details_col:
-
-                        st.metric(
-                            "Similarity Score",
-                            f"{similarity:.4f}"
-                        )
-
-                        st.metric(
-                            "Relative Score",
-                            f"{similarity * 100:.2f} / 100"
-                        )
-
-                        st.write("**Source Video**")
-                        st.write(video_name)
-
-                        st.write("**Timestamp**")
-                        st.write(f"{timestamp} seconds")
-
-                        st.write("**Ranking**")
-                        st.write(
-                            f"{rank} of {len(strong_matches)}"
-                        )
-
-                        if result.get("verification_status"):
-
-                            st.write(
-                                "**Object Verification**"
-                            )
-
-                            st.write(
-                                result["verification_status"]
-                            )
-
-                        if result.get("verified_objects"):
-
-                            st.write(
-                                "**Verified Object Classes**"
-                            )
-
-                            st.write(
-                                ", ".join(
-                                    result["verified_objects"]
-                                )
-                            )
-
-        else:
-
-            st.warning(
-                "No candidates passed the current similarity threshold."
-            )
-
-            st.info(
-                "Try a broader description or adjust the threshold. "
-                "A lower threshold may include less relevant frames."
-            )
-
-        # --------------------------------------------------
-        # 14.7 FILTERED CANDIDATES
-        # --------------------------------------------------
-
-        if rejected_matches:
-
-            with st.expander(
-                f"Review {len(rejected_matches)} below-threshold candidates"
-            ):
-
-                st.caption(
-                    "These candidates were retrieved but did not pass "
-                    "your selected threshold."
-                )
-
-                for index, result in enumerate(rejected_matches):
-
-                    st.write(
-                        f"Candidate {index + 1}: "
-                        f"{result.get('video', 'Unknown video')} "
-                        f"| {result.get('timestamp', 'Unknown')} seconds "
-                        f"| Similarity: "
-                        f"{float(result.get('similarity', 0)):.4f}"
-                    )
-
-                    if result.get("image") is not None:
-
-                        st.image(
-                            result["image"],
-                            use_container_width=True
-                        )
-
-        # --------------------------------------------------
-        # 14.8 EXPORT SEARCH RESULTS
-        # --------------------------------------------------
-
-        st.divider()
-
-        render_section_header(
-            "Export Semantic Search Results",
-            "Download the current ranked candidate information."
-        )
-
-        if ranked_results:
-
-            export_rows = []
-
-            for index, result in enumerate(ranked_results):
-
-                export_rows.append({
-                    "Rank": index + 1,
-                    "Video": result.get(
-                        "video",
-                        "Unknown"
-                    ),
-
-# ==========================================================
-# 14. HK AURA AI — SEMANTIC VISUAL SEARCH
-# ==========================================================
-
-st.divider()
-
-render_section_header(
-    "Semantic Visual Search",
-    "Natural-language video retrieval and visual candidate analysis."
-)
-
-st.write(
-    "Search analysed video frames, rank visual candidates, "
-    "review available object-verification information and export results."
-)
-
-# ----------------------------------------------------------
-# 14.1 SYSTEM AVAILABILITY
-# ----------------------------------------------------------
-
-if not SEMANTIC_AVAILABLE:
-
-    st.error("Semantic search module is unavailable.")
-    st.caption(str(SEMANTIC_ERROR))
-
-elif not st.session_state.get("semantic_frames"):
-
-    st.info(
-        "Upload and analyse videos first to activate Semantic Visual Search."
-    )
-
-else:
-
-    # ------------------------------------------------------
-    # 14.2 SEARCH CONFIGURATION
-    # ------------------------------------------------------
-
-    st.subheader("Search Configuration")
-
-    semantic_query = st.text_input(
-        "Describe the visual content",
-        placeholder="Example: a person standing near a vehicle",
-        key="semantic_query_v3"
-    )
-
-    col1, col2 = st.columns(2)
-
-    with col1:
-        top_k = st.slider(
-            "Maximum candidate results",
-            min_value=1,
-            max_value=10,
-            value=10,
-            step=1,
-            key="semantic_top_k_v3"
-        )
-
-    with col2:
-        similarity_threshold = st.slider(
-            "Minimum similarity threshold",
-            min_value=0.10,
-            max_value=0.40,
-            value=0.15,
-            step=0.01,
-            key="semantic_threshold_v3"
-        )
-
-    st.caption(
-        "Similarity is a ranking signal, not a probability or proof "
-        "that a frame contains the requested content."
-    )
-
-    # ------------------------------------------------------
-    # 14.3 SEARCH EXECUTION
-    # ------------------------------------------------------
-
-    if st.button(
-        "Run Semantic Visual Search",
-        type="primary",
-        use_container_width=True
-    ):
-
-        if not semantic_query.strip():
-
-            st.warning("Enter a search description first.")
-
-        else:
-
-            try:
-                with st.spinner(
-                    "Searching and ranking video frames..."
-                ):
-
-                    new_results = search_video_frames(
-                        semantic_query.strip(),
-                        st.session_state["semantic_frames"],
-                        top_k=top_k
-                    )
-
-                st.session_state["semantic_results"] = (
-                    new_results if isinstance(new_results, list) else []
-                )
-
-                st.session_state["semantic_last_query"] = (
-                    semantic_query.strip()
-                )
-
-                st.session_state["semantic_search_error"] = ""
-
-            except Exception as error:
-
-                st.session_state["semantic_results"] = []
-                st.session_state["semantic_last_query"] = (
-                    semantic_query.strip()
-                )
-                st.session_state["semantic_search_error"] = str(error)
-
-    # ------------------------------------------------------
-    # 14.4 RESULT VALIDATION
-    # ------------------------------------------------------
-
-    search_error = st.session_state.get(
-        "semantic_search_error", ""
-    )
-
-    results = st.session_state.get(
-        "semantic_results", []
-    )
-
-    last_query = st.session_state.get(
-        "semantic_last_query", ""
-    )
-
-    if search_error:
-
-        st.error("Semantic search failed.")
-        st.code(str(search_error))
-
-    elif results:
-
-        valid_results = []
-
-        for item in results:
-
-            if not isinstance(item, dict):
-                continue
-
-            try:
-                score = float(item.get("similarity", 0))
-
-                if not np.isfinite(score):
-                    continue
-
-                valid_results.append(item)
-
-            except (TypeError, ValueError):
-                continue
-
-        ranked_results = sorted(
-            valid_results,
-            key=lambda item: float(item.get("similarity", 0)),
-            reverse=True
-        )
-
-        strong_matches = [
-            item for item in ranked_results
-            if float(item.get("similarity", 0))
-            >= similarity_threshold
-        ]
-
-        rejected_matches = [
-            item for item in ranked_results
-            if float(item.get("similarity", 0))
-            < similarity_threshold
-        ]
-
-        # --------------------------------------------------
-        # 14.5 SEARCH OVERVIEW
+        # 14.7 SEARCH OVERVIEW
         # --------------------------------------------------
 
         st.divider()
@@ -1778,7 +1161,9 @@ else:
             "Summary of retrieved visual candidates."
         )
 
-        st.caption("Search description: " + last_query)
+        st.caption(
+            "Search description: " + str(last_query)
+        )
 
         best_score = (
             float(ranked_results[0]["similarity"])
@@ -1786,8 +1171,10 @@ else:
         )
 
         average_score = (
-            sum(float(item["similarity"]) for item in ranked_results)
-            / len(ranked_results)
+            sum(
+                float(item["similarity"])
+                for item in ranked_results
+            ) / len(ranked_results)
             if ranked_results else 0.0
         )
 
@@ -1805,7 +1192,7 @@ else:
         )
 
         metric_col2.metric(
-            "Threshold Matches",
+            "Threshold Candidates",
             len(strong_matches)
         )
 
@@ -1824,7 +1211,7 @@ else:
         )
 
         # --------------------------------------------------
-        # 14.6 RANKED VISUAL RESULTS
+        # 14.8 RANKED VISUAL RESULTS
         # --------------------------------------------------
 
         st.divider()
@@ -1835,23 +1222,32 @@ else:
         )
 
         st.caption(
-            f"Selected minimum similarity: {similarity_threshold:.2f}"
+            f"Minimum similarity threshold: {similarity_threshold:.2f}"
         )
 
         if strong_matches:
 
             st.success(
-                f"{len(strong_matches)} candidate(s) passed "
-                "the selected threshold."
+                f"{len(strong_matches)} candidate frame(s) "
+                "passed the selected threshold."
             )
 
             for index, result in enumerate(strong_matches):
 
                 rank = index + 1
 
-                similarity = float(result.get("similarity", 0))
-                video_name = result.get("video", "Unknown video")
-                timestamp = result.get("timestamp", "Unknown")
+                similarity = float(
+                    result.get("similarity", 0)
+                )
+
+                video_name = result.get(
+                    "video", "Unknown video"
+                )
+
+                timestamp = result.get(
+                    "timestamp", "Unknown"
+                )
+
                 frame_image = result.get("image")
 
                 with st.container(border=True):
@@ -1862,18 +1258,25 @@ else:
                         else f"Candidate #{rank}"
                     )
 
-                    image_col, details_col = st.columns([1.4, 1])
+                    image_col, details_col = st.columns(
+                        [1.4, 1]
+                    )
 
                     with image_col:
 
                         if frame_image is not None:
+
                             st.image(
                                 frame_image,
                                 caption=f"Search Rank #{rank}",
                                 use_container_width=True
                             )
+
                         else:
-                            st.warning("Frame preview unavailable.")
+
+                            st.warning(
+                                "Frame preview is unavailable."
+                            )
 
                     with details_col:
 
@@ -1894,14 +1297,18 @@ else:
                         st.write(f"{timestamp} seconds")
 
                         st.write("**Search Rank**")
-                        st.write(f"{rank} of {len(strong_matches)}")
+                        st.write(
+                            f"{rank} of {len(strong_matches)}"
+                        )
 
                         verification = result.get(
                             "verification_status"
                         )
 
                         if verification:
+
                             st.write("**Object Verification**")
+
                             st.write(str(verification))
 
                         verified_objects = result.get(
@@ -1909,29 +1316,32 @@ else:
                         )
 
                         if isinstance(
-                            verified_objects, (list, tuple, set)
+                            verified_objects,
+                            (list, tuple, set)
                         ) and verified_objects:
 
                             st.write("**Verified Object Classes**")
+
                             st.write(
                                 ", ".join(
-                                    str(obj) for obj in verified_objects
+                                    str(obj)
+                                    for obj in verified_objects
                                 )
                             )
 
         else:
 
             st.warning(
-                "No candidates passed the selected threshold."
+                "No candidates passed the selected similarity threshold."
             )
 
             st.info(
                 "Try a broader description or adjust the threshold. "
-                "A lower threshold may include less relevant candidates."
+                "A lower threshold may include less relevant frames."
             )
 
         # --------------------------------------------------
-        # 14.7 BELOW-THRESHOLD CANDIDATES
+        # 14.9 BELOW-THRESHOLD CANDIDATES
         # --------------------------------------------------
 
         if rejected_matches:
@@ -1941,28 +1351,32 @@ else:
             ):
 
                 st.caption(
-                    "These frames were retrieved but did not pass "
-                    "your selected threshold."
+                    "These candidates were retrieved but did not pass "
+                    "the selected threshold."
                 )
 
                 for index, result in enumerate(rejected_matches):
+
+                    rejected_score = float(
+                        result.get("similarity", 0)
+                    )
 
                     st.write(
                         f"Candidate {index + 1} | "
                         f"{result.get('video', 'Unknown video')} | "
                         f"{result.get('timestamp', 'Unknown')} seconds | "
-                        f"Similarity: "
-                        f"{float(result.get('similarity', 0)):.4f}"
+                        f"Similarity: {rejected_score:.4f}"
                     )
 
                     if result.get("image") is not None:
+
                         st.image(
                             result["image"],
                             use_container_width=True
                         )
 
         # --------------------------------------------------
-        # 14.8 EXPORT SEARCH RESULTS
+        # 14.10 EXPORT SEARCH RESULTS
         # --------------------------------------------------
 
         st.divider()
@@ -1983,24 +1397,36 @@ else:
                 )
 
                 if not isinstance(
-                    verified_objects, (list, tuple, set)
+                    verified_objects,
+                    (list, tuple, set)
                 ):
+
                     verified_objects = []
+
+                try:
+
+                    export_score = float(
+                        result.get("similarity", 0)
+                    )
+
+                except (TypeError, ValueError):
+
+                    export_score = 0.0
 
                 export_rows.append({
                     "Rank": index + 1,
                     "Video": result.get("video", "Unknown"),
                     "Timestamp": result.get("timestamp", 0),
-                    "Similarity": result.get("similarity", 0),
+                    "Similarity": export_score,
                     "Verification": result.get(
-                        "verification_status", "Not available"
+                        "verification_status",
+                        "Not available"
                     ),
                     "Verified Objects": ", ".join(
                         str(obj) for obj in verified_objects
                     ),
                     "Passed Threshold": (
-                        float(result.get("similarity", 0))
-                        >= similarity_threshold
+                        export_score >= similarity_threshold
                     )
                 })
 
@@ -2015,7 +1441,8 @@ else:
                 data=csv_export,
                 file_name="HK_AURA_AI_Semantic_Search.csv",
                 mime="text/csv",
-                use_container_width=True
+                use_container_width=True,
+                key="aura_semantic_csv_final"
             )
 
     elif last_query:
@@ -2029,8 +1456,28 @@ else:
         st.info(
             "Enter a description and run Semantic Visual Search "
             "to display ranked video frames."
-    )
+        )
+
+# ==========================================================
+# END OF SECTION 14
+# ==========================================================
+
+
+    
+        
+
+
+    
+
+    
+        
                         
+            
+
+
+    
+        
+        
 
 
 # ==================================================
