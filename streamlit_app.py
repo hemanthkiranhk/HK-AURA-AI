@@ -80,7 +80,10 @@ except Exception as error:
     AI_ERROR = str(error)
 
 
+
 try:
+    from search_engine import unified_visual_search
+
     from semantic_search import (
         search_video_frames,
         get_required_object_groups
@@ -90,10 +93,10 @@ try:
     SEMANTIC_ERROR = None
 
 except Exception as error:
-
     SEMANTIC_AVAILABLE = False
     SEMANTIC_ERROR = str(error)
-
+    
+    
 
 # ==================================================
 # 3. APPLICATION CONSTANTS
