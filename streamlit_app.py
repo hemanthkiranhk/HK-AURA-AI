@@ -67,7 +67,10 @@ except Exception as error:
     AI_ERROR = str(error)
 
 try:
-    from semantic_search import search_video_frames
+    from semantic_search import (
+      search_video_frames,
+      get_required_object_groups
+    )
     SEMANTIC_AVAILABLE = True
     SEMANTIC_ERROR = None
 except Exception as error:
