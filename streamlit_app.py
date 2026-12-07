@@ -26,7 +26,7 @@ from reportlab.platypus import (
 
 from visual_theme import (
     apply_theme,
-    render_brand_header
+    render_aura_scanner()
 )
 
 from ui_components import (
