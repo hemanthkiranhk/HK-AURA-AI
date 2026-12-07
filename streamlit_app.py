@@ -1683,6 +1683,7 @@ else:
         "Object verification applies only to supported object classes."
     )
 
+    
     # ----------------------------------------------
     # SEARCH EXECUTION
     # ----------------------------------------------
@@ -1696,148 +1697,59 @@ else:
 
         if not semantic_query.strip():
 
-            st.warning(
-                "Enter a search description first."
-            )
+            st.warning("Enter a search description first.")
+
+        elif not st.session_state.get("semantic_frames"):
+
+            st.warning("Please analyse and upload videos first.")
 
         else:
 
-            st.session_state[
-                "semantic_search_results"
-            ] = []
+            st.session_state["semantic_search_results"] = []
+            st.session_state["semantic_results"] = []
+            st.session_state["semantic_search_error"] = None
 
-            st.session_state[
-                "semantic_search_error"
-            ] = None
+            try:
 
-            
-try:
+                with st.spinner(
+                    "HK AURA AI is analysing and verifying video frames..."
+                ):
 
-    
-if st.button(
-    "Search Video Library",
-    type="primary",
-    use_container_width=True,
-    key="aura_semantic_run_v2"
-):
-
-    if not semantic_query.strip():
-
-        st.warning(
-            "Enter a search description first."
-        )
-
-    elif not st.session_state.get("semantic_frames"):
-
-        st.warning(
-            "Please analyse and upload videos first."
-        )
-
-    else:
-
-        st.session_state["semantic_search_results"] = []
-        st.session_state["semantic_search_error"] = None
-
-        try:
-
-            with st.spinner(
-                "HK AURA AI is analysing and verifying video frames..."
-            ):
-
-                filtered_results = unified_visual_search(
-                    query=semantic_query.strip(),
-                    frames=st.session_state["semantic_frames"],
-                    maximum_results=10,
-                    minimum_similarity=0.20
-                )
-
-                st.session_state["semantic_results"] = filtered_results
-                st.session_state["semantic_search_results"] = filtered_results
-
-                if filtered_results:
-
-                    st.success(
-                        f"HK AURA AI found {len(filtered_results)} "
-                        "candidate frame(s)."
+                    filtered_results = unified_visual_search(
+                        query=semantic_query.strip(),
+                        frames=st.session_state["semantic_frames"],
+                        maximum_results=10,
+                        minimum_similarity=0.20
                     )
 
-                else:
+                    st.session_state["semantic_search_results"] = filtered_results
+                    st.session_state["semantic_results"] = filtered_results
 
-                    st.info(
-                        "No frames passed the current verification checks."
+                    st.session_state["semantic_last_query"] = (
+                        semantic_query.strip()
                     )
 
-        except Exception as error:
+                    if filtered_results:
 
-            st.session_state["semantic_search_error"] = str(error)
-
-            st.error(
-                f"HK AURA AI search error: {error}"
-            )
-            
-
-except Exception as error:
-
-    st.error(
-        f"HK AURA AI search error: {error}"
-    )
-
-    st.session_state["semantic_results"] = []
-    
-
-                    for result in candidates:
-
-                        score = safe_float(
-                            result.get("similarity", 0.0),
-                            default=-1.0
+                        st.success(
+                            f"Found {len(filtered_results)} candidate frames."
                         )
 
-                        if (
-                            not math.isfinite(score)
-                            or score < minimum_similarity
-                        ):
+                    else:
 
-                            continue
-
-                        verification_status = result.get(
-                            "verification_status",
-                            ""
+                        st.info(
+                            "No frames passed the current verification checks."
                         )
-
-                        if (
-                            query_groups
-                            and verification_status
-                            != "Required objects detected"
-                        ):
-
-                            continue
-
-                        filtered_results.append(result)
-
-                    filtered_results.sort(
-                        key=lambda item: safe_float(
-                            item.get("similarity", 0.0)
-                        ),
-                        reverse=True
-                    )
-
-                    st.session_state[
-                        "semantic_search_results"
-                    ] = filtered_results[:max_results]
-
-                    st.session_state[
-                        "semantic_last_query"
-                    ] = semantic_query.strip()
 
             except Exception as error:
 
-                st.session_state[
-                    "semantic_search_results"
-                ] = []
+                st.session_state["semantic_search_error"] = str(error)
 
-                st.session_state[
-                    "semantic_search_error"
-                ] = str(error)
+                st.error(
+                    f"HK AURA AI search error: {error}"
+                )
+                
+
 
 
 # ==================================================
