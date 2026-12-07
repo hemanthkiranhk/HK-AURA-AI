@@ -1111,8 +1111,8 @@ if not SEMANTIC_AVAILABLE:
     )
 
 elif not st.session_state["semantic_frames"]:
-    render_empty_state(
-        "Upload and analyse videos first to enable semantic search."
+    st.info(
+    "Upload and analyse videos first to enable semantic search."
     )
 
 else:
