@@ -952,16 +952,7 @@ if st.session_state["aura_rows"]:
         
             
 
-                            st.write("**Verified Object Classes**")
-
-                            st.write(
-                                ", ".join(
-                                    str(obj)
-                                    for obj in verified_objects
-                                )
-                            )
-
-        else:
+                            
 
             
 # ==================================================
