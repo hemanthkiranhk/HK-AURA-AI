@@ -995,7 +995,7 @@ else:
             "Minimum similarity threshold",
             min_value=0.10,
             max_value=0.35,
-            value=0.21,
+            value=0.15,
             step=0.01,
             key="semantic_threshold"
         )
