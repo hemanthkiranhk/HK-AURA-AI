@@ -40,7 +40,7 @@ OBJECT_GROUPS = {
     "bag": {"handbag", "backpack", "suitcase"},
     "ball": {"sports ball"},
     "sports ball": {"sports ball"},
-    "train": {"train"},
+    "train": {"train"}
 }
 
 
@@ -48,7 +48,6 @@ OBJECT_GROUPS = {
     show_spinner="Loading HK AURA AI visual intelligence..."
 )
 def load_clip_model():
-
     from transformers import CLIPProcessor, CLIPModel
 
     torch.set_num_threads(1)
@@ -65,7 +64,6 @@ def load_clip_model():
 
 
 def convert_frame(frame):
-
     if frame is None:
         return None
 
@@ -82,7 +80,6 @@ def convert_frame(frame):
         return Image.fromarray(frame).convert("RGB")
 
     if frame.ndim == 3:
-
         if frame.shape[2] == 3:
             return Image.fromarray(
                 cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
@@ -97,36 +94,29 @@ def convert_frame(frame):
 
 
 def extract_image_features(model, inputs):
-
     output = model.vision_model(
         pixel_values=inputs["pixel_values"],
         return_dict=True
     )
 
-    features = model.visual_projection(
-        output.pooler_output
-    )
+    features = model.visual_projection(output.pooler_output)
 
     return F.normalize(features, p=2, dim=-1)
 
 
 def extract_text_features(model, inputs):
-
     output = model.text_model(
         input_ids=inputs["input_ids"],
         attention_mask=inputs.get("attention_mask"),
         return_dict=True
     )
 
-    features = model.text_projection(
-        output.pooler_output
-    )
+    features = model.text_projection(output.pooler_output)
 
     return F.normalize(features, p=2, dim=-1)
 
 
 def get_required_object_groups(query):
-
     query = query.lower()
     groups = []
 
@@ -137,11 +127,9 @@ def get_required_object_groups(query):
     )
 
     for phrase in phrases:
-
         pattern = r"\b" + re.escape(phrase) + r"\b"
 
         if re.search(pattern, query):
-
             group = OBJECT_GROUPS[phrase]
 
             if group not in groups:
@@ -153,16 +141,11 @@ def get_required_object_groups(query):
 
 
 def verify_frame_objects(image, required_groups):
-
     if not required_groups:
         return True, []
 
     rgb = np.asarray(image.convert("RGB"))
-
-    bgr = cv2.cvtColor(
-        rgb,
-        cv2.COLOR_RGB2BGR
-    )
+    bgr = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
 
     detections = detect_objects(
         bgr,
@@ -177,7 +160,6 @@ def verify_frame_objects(image, required_groups):
     matched_objects = []
 
     for group in required_groups:
-
         matches = group.intersection(detected)
 
         if not matches:
@@ -187,19 +169,15 @@ def verify_frame_objects(image, required_groups):
 
     return True, sorted(set(matched_objects))
 
-
 def build_search_prompts(query):
-
     query = query.strip()
 
-    prompts = [
+    return list(dict.fromkeys([
         query,
         f"A photo showing {query}.",
         f"A video frame containing {query}.",
         f"A clear scene of {query}."
-    ]
-
-    return list(dict.fromkeys(prompts))
+    ]))
 
 
 def search_video_frames(
@@ -207,7 +185,6 @@ def search_video_frames(
     frames: List[Dict[str, Any]],
     top_k: int = 50
 ):
-
     if not isinstance(query, str) or not query.strip():
         return []
 
@@ -218,7 +195,6 @@ def search_video_frames(
     pil_images = []
 
     for item in frames:
-
         if not isinstance(item, dict):
             continue
 
@@ -238,9 +214,7 @@ def search_video_frames(
     image_embeddings = []
 
     with torch.inference_mode():
-
         for start in range(0, len(pil_images), BATCH_SIZE):
-
             batch = pil_images[start:start + BATCH_SIZE]
 
             inputs = processor(
@@ -253,11 +227,7 @@ def search_video_frames(
                 for key, value in inputs.items()
             }
 
-            features = extract_image_features(
-                model,
-                inputs
-            )
-
+            features = extract_image_features(model, inputs)
             image_embeddings.append(features.cpu())
 
         image_embeddings = torch.cat(
@@ -299,13 +269,19 @@ def search_video_frames(
 
     required_groups = get_required_object_groups(query)
 
-    ranked_indices = np.argsort(scores)[::-1][:top_k]
+    ranked_indices = np.argsort(scores)[::-1]
+
+    verification_limit = min(
+        len(ranked_indices),
+        max(int(top_k) * 3, int(top_k))
+    )
+
+    ranked_indices = ranked_indices[:verification_limit]
 
     results = []
     verification_errors = 0
 
     for index in ranked_indices:
-
         item = valid_frames[int(index)]
         image = pil_images[int(index)]
 
@@ -314,9 +290,7 @@ def search_video_frames(
         verification_error = None
 
         if required_groups:
-
             try:
-
                 verified, matched_objects = verify_frame_objects(
                     image,
                     required_groups
@@ -328,55 +302,30 @@ def search_video_frames(
                     verification_status = "Object verification not confirmed"
 
             except Exception as error:
-
                 verification_errors += 1
-
                 verification_status = "Verification unavailable"
                 verification_error = str(error)
 
-                print(
-                    "HK AURA verification error:",
-                    error
-                )
-
         results.append({
-
-            "video": item.get(
-                "video",
-                "Unknown video"
-            ),
-
-            "timestamp": item.get(
-                "timestamp",
-                0
-            ),
-
-            "similarity": round(
-                float(scores[int(index)]),
-                4
-            ),
-
+            "video": item.get("video", "Unknown video"),
+            "timestamp": item.get("timestamp", 0),
+            "similarity": round(float(scores[int(index)]), 4),
             "image": item.get("image"),
-
             "verified_objects": matched_objects,
-
             "verification_status": verification_status,
-
             "verification_error": verification_error
-
         })
-
-    if verification_errors:
-        st.warning(
-            f"Object verification was unavailable for "
-            f"{verification_errors} candidate frame(s). "
-            "These frames remain visible as possible matches."
-        )
 
     results.sort(
         key=lambda result: result["similarity"],
         reverse=True
     )
 
-    return results
+    if verification_errors:
+        st.warning(
+            f"Verification was unavailable for "
+            f"{verification_errors} candidate frame(s)."
+        )
+
+    return results[:int(top_k)]
         
