@@ -2119,47 +2119,34 @@ if st.button(
 
 st.divider()
 
-st.markdown(
-    """
-    <div style="
-        text-align:center;
-        padding:24px 10px;
-        border-radius:14px;
-        background:rgba(30, 50, 80, 0.12);
+
+st.markdown("""
+<div style="
+    background: linear-gradient(135deg, #111827, #263449);
+    padding: 28px 16px;
+    border-radius: 16px;
+    text-align: center;
+    color: white;
+    box-shadow: 0 8px 25px rgba(0,0,0,0.25);
+">
+    <h1 style="
+        letter-spacing: 4px;
+        margin-bottom: 10px;
+        font-weight: 800;
     ">
+        HK AURA AI
+    </h1>
 
-        <h2 style="
-            margin-bottom:5px;
-            letter-spacing:2px;
-        ">
-            HK AURA AI
-        </h2>
+    <h4 style="margin-bottom: 12px;">
+        One Vision. One Intelligence.
+    </h4>
 
-        <p style="
-            font-size:14px;
-            opacity:0.8;
-        ">
-            One Vision. One Intelligence.
-        </p>
+    <p style="font-size: 14px; opacity: 0.85;">
+        AI-Powered Visual Analysis and Video Information Retrieval
+    </p>
 
-        <p style="
-            font-size:12px;
-            opacity:0.65;
-        ">
-            AI-Powered Visual Analysis and Video Information Retrieval
-        </p>
-
-        <p style="
-            font-size:11px;
-            opacity:0.55;
-        ">
-            Student Innovation Prototype
-        </p>
-
-    </div>
-    """,
-    unsafe_allow_html=True
-)
-
-
-    
+    <p style="font-size: 11px; opacity: 0.65;">
+        Student Innovation Prototype
+    </p>
+</div>
+""", unsafe_allow_html=True)
