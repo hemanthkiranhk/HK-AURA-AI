@@ -1,9 +1,11 @@
+
 import streamlit as st
 import cv2
 import numpy as np
 import tempfile
 import os
 import html
+import math
 import pandas as pd
 
 from io import BytesIO
@@ -36,7 +38,10 @@ from ui_components import (
     render_image_caption
 )
 
-from aura_fx import apply_aura_fx, render_aura_scanner
+from aura_fx import (
+    apply_aura_fx,
+    render_aura_scanner
+)
 
 
 # ==================================================
@@ -60,29 +65,37 @@ apply_aura_fx()
 
 try:
     from object_detection import detect_objects
+
     AI_AVAILABLE = True
     AI_ERROR = None
+
 except Exception as error:
+
     AI_AVAILABLE = False
     AI_ERROR = str(error)
 
+
 try:
     from semantic_search import (
-      search_video_frames,
-      get_required_object_groups
+        search_video_frames,
+        get_required_object_groups
     )
+
     SEMANTIC_AVAILABLE = True
     SEMANTIC_ERROR = None
+
 except Exception as error:
+
     SEMANTIC_AVAILABLE = False
     SEMANTIC_ERROR = str(error)
 
 
 # ==================================================
-# 3. CONSTANTS
+# 3. APPLICATION CONSTANTS
 # ==================================================
 
 APP_NAME = "HK AURA AI"
+
 TAGLINE = "One Vision. One Intelligence."
 
 DESCRIPTION = (
@@ -90,16 +103,27 @@ DESCRIPTION = (
     "video information retrieval."
 )
 
+SUPPORTED_VIDEO_TYPES = [
+    "mp4",
+    "mov",
+    "avi"
+]
+
+MAX_GALLERY_IMAGES = 12
+
 
 # ==================================================
 # 4. FRAME ANNOTATION
 # ==================================================
 
 def annotate_frame(frame, detections):
+
     annotated = frame.copy()
 
     for item in detections:
+
         try:
+
             label = str(item["object"])
             score = float(item["confidence"])
 
@@ -126,13 +150,27 @@ def annotate_frame(frame, detections):
                 2
             )
 
-        except (KeyError, TypeError, ValueError):
+        except (
+            KeyError,
+            TypeError,
+            ValueError,
+            IndexError
+        ):
+
             continue
 
     return annotated
 
 
+# ==================================================
+# 5. FRAME RESIZING
+# ==================================================
+
 def resize_frame(frame, max_width=640):
+
+    if frame is None:
+        return None
+
     height, width = frame.shape[:2]
 
     if width <= max_width:
@@ -150,10 +188,71 @@ def resize_frame(frame, max_width=640):
 
 
 # ==================================================
-# 5. PDF REPORT GENERATOR
+# 6. SAFE DATA HELPERS
+# ==================================================
+
+def safe_float(value, default=0.0):
+
+    try:
+
+        number = float(value)
+
+        if math.isfinite(number):
+            return number
+
+        return default
+
+    except (
+        TypeError,
+        ValueError
+    ):
+
+        return default
+
+
+def safe_text(value, default=""):
+
+    if value is None:
+        return default
+
+    return str(value)
+
+
+def unique_object_detections(detections):
+
+    unique_objects = {}
+
+    for item in detections:
+
+        try:
+
+            label = str(item["object"])
+            score = safe_float(item["confidence"])
+
+            if (
+                label not in unique_objects
+                or score > unique_objects[label]
+            ):
+
+                unique_objects[label] = score
+
+        except (
+            KeyError,
+            TypeError,
+            ValueError
+        ):
+
+            continue
+
+    return unique_objects
+
+
+# ==================================================
+# 7. PDF REPORT GENERATOR
 # ==================================================
 
 def create_pdf(data, summary):
+
     buffer = BytesIO()
 
     document = SimpleDocTemplate(
@@ -189,16 +288,6 @@ def create_pdf(data, summary):
         spaceAfter=5
     )
 
-    subtitle_style = ParagraphStyle(
-        "AuraSubtitle",
-        parent=styles["Normal"],
-        fontSize=9,
-        leading=12,
-        alignment=TA_CENTER,
-        textColor=colors.HexColor("#666666"),
-        spaceAfter=18
-    )
-
     section_style = ParagraphStyle(
         "AuraSection",
         parent=styles["Heading2"],
@@ -227,32 +316,54 @@ def create_pdf(data, summary):
 
     elements = []
 
-    elements.append(Paragraph(APP_NAME, title_style))
-    elements.append(Paragraph(TAGLINE, tagline_style))
+    elements.append(
+        Paragraph(APP_NAME, title_style)
+    )
+
+    elements.append(
+        Paragraph(TAGLINE, tagline_style)
+    )
 
     elements.append(
         Paragraph(
             "AI-Powered Visual Analysis Report",
-            subtitle_style
+            tagline_style
         )
     )
 
     elements.append(
         Paragraph(
-            "Generated: " + datetime.now().strftime(
+            "Generated: "
+            + datetime.now().strftime(
                 "%d %B %Y, %I:%M %p"
             ),
-            subtitle_style
+            tagline_style
         )
     )
 
     total_records = len(data)
-    total_videos = data["Video"].nunique() if not data.empty else 0
-    total_categories = data["Object"].nunique() if not data.empty else 0
+
+    total_videos = (
+        data["Video"].nunique()
+        if not data.empty else 0
+    )
+
+    total_categories = (
+        data["Object"].nunique()
+        if not data.empty else 0
+    )
 
     overview = [
-        ["Total Observations", "Videos Analysed", "Object Categories"],
-        [str(total_records), str(total_videos), str(total_categories)]
+        [
+            "Total Observations",
+            "Videos Analysed",
+            "Object Categories"
+        ],
+        [
+            str(total_records),
+            str(total_videos),
+            str(total_categories)
+        ]
     ]
 
     overview_table = Table(
@@ -260,21 +371,56 @@ def create_pdf(data, summary):
         colWidths=[240, 240, 240]
     )
 
-    overview_table.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#17365D")),
-        ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
-        ("BACKGROUND", (0, 1), (-1, 1), colors.HexColor("#EAF0F7")),
-        ("GRID", (0, 0), (-1, -1), 0.5, colors.grey),
-        ("ALIGN", (0, 0), (-1, -1), "CENTER"),
-        ("FONTSIZE", (0, 0), (-1, -1), 10),
-        ("PADDING", (0, 0), (-1, -1), 9),
-    ]))
+    overview_table.setStyle(
+        TableStyle([
+            (
+                "BACKGROUND",
+                (0, 0),
+                (-1, 0),
+                colors.HexColor("#17365D")
+            ),
+            (
+                "TEXTCOLOR",
+                (0, 0),
+                (-1, 0),
+                colors.white
+            ),
+            (
+                "BACKGROUND",
+                (0, 1),
+                (-1, 1),
+                colors.HexColor("#EAF0F7")
+            ),
+            (
+                "GRID",
+                (0, 0),
+                (-1, -1),
+                0.5,
+                colors.grey
+            ),
+            (
+                "ALIGN",
+                (0, 0),
+                (-1, -1),
+                "CENTER"
+            ),
+            (
+                "PADDING",
+                (0, 0),
+                (-1, -1),
+                9
+            )
+        ])
+    )
 
     elements.append(overview_table)
     elements.append(Spacer(1, 18))
 
     elements.append(
-        Paragraph("1. Object Frequency Summary", section_style)
+        Paragraph(
+            "1. Object Frequency Summary",
+            section_style
+        )
     )
 
     summary_data = [[
@@ -283,8 +429,12 @@ def create_pdf(data, summary):
     ]]
 
     for _, row in summary.iterrows():
+
         summary_data.append([
-            Paragraph(html.escape(str(row["Object"])), cell_style),
+            Paragraph(
+                html.escape(str(row["Object"])),
+                cell_style
+            ),
             str(row["Observations"])
         ])
 
@@ -294,21 +444,59 @@ def create_pdf(data, summary):
         repeatRows=1
     )
 
-    summary_table.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#17365D")),
-        ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#B7C5D6")),
-        ("ALIGN", (1, 1), (1, -1), "CENTER"),
-        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-        ("ROWBACKGROUNDS", (0, 1), (-1, -1),
-         [colors.white, colors.HexColor("#EAF0F7")]),
-        ("PADDING", (0, 0), (-1, -1), 7),
-    ]))
+    summary_table.setStyle(
+        TableStyle([
+            (
+                "BACKGROUND",
+                (0, 0),
+                (-1, 0),
+                colors.HexColor("#17365D")
+            ),
+            (
+                "GRID",
+                (0, 0),
+                (-1, -1),
+                0.5,
+                colors.HexColor("#B7C5D6")
+            ),
+            (
+                "ALIGN",
+                (1, 1),
+                (1, -1),
+                "CENTER"
+            ),
+            (
+                "VALIGN",
+                (0, 0),
+                (-1, -1),
+                "MIDDLE"
+            ),
+            (
+                "ROWBACKGROUNDS",
+                (0, 1),
+                (-1, -1),
+                [
+                    colors.white,
+                    colors.HexColor("#EAF0F7")
+                ]
+            ),
+            (
+                "PADDING",
+                (0, 0),
+                (-1, -1),
+                7
+            )
+        ])
+    )
 
     elements.append(summary_table)
     elements.append(Spacer(1, 20))
 
     elements.append(
-        Paragraph("2. Detection Records", section_style)
+        Paragraph(
+            "2. Detection Records",
+            section_style
+        )
     )
 
     records = [[
@@ -320,12 +508,19 @@ def create_pdf(data, summary):
     ]]
 
     for _, row in data.iterrows():
+
         records.append([
-            Paragraph(html.escape(str(row["Video"])), cell_style),
+            Paragraph(
+                html.escape(str(row["Video"])),
+                cell_style
+            ),
             str(row["Timestamp"]),
             str(row["Frame"]),
-            Paragraph(html.escape(str(row["Object"])), cell_style),
-            f'{float(row["Confidence"]):.3f}'
+            Paragraph(
+                html.escape(str(row["Object"])),
+                cell_style
+            ),
+            f'{safe_float(row["Confidence"]):.3f}'
         ])
 
     records_table = Table(
@@ -334,38 +529,85 @@ def create_pdf(data, summary):
         repeatRows=1
     )
 
-    records_table.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#17365D")),
-        ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#B7C5D6")),
-        ("ALIGN", (1, 1), (-1, -1), "CENTER"),
-        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-        ("ROWBACKGROUNDS", (0, 1), (-1, -1),
-         [colors.white, colors.HexColor("#EAF0F7")]),
-        ("PADDING", (0, 0), (-1, -1), 6),
-    ]))
+    records_table.setStyle(
+        TableStyle([
+            (
+                "BACKGROUND",
+                (0, 0),
+                (-1, 0),
+                colors.HexColor("#17365D")
+            ),
+            (
+                "GRID",
+                (0, 0),
+                (-1, -1),
+                0.4,
+                colors.HexColor("#B7C5D6")
+            ),
+            (
+                "ALIGN",
+                (1, 1),
+                (-1, -1),
+                "CENTER"
+            ),
+            (
+                "VALIGN",
+                (0, 0),
+                (-1, -1),
+                "MIDDLE"
+            ),
+            (
+                "ROWBACKGROUNDS",
+                (0, 1),
+                (-1, -1),
+                [
+                    colors.white,
+                    colors.HexColor("#EAF0F7")
+                ]
+            ),
+            (
+                "PADDING",
+                (0, 0),
+                (-1, -1),
+                6
+            )
+        ])
+    )
 
     elements.append(records_table)
 
     def add_footer(canvas, doc):
+
         canvas.saveState()
+
         page_width, _ = landscape(A4)
 
-        canvas.setStrokeColor(colors.HexColor("#B7C5D6"))
+        canvas.setStrokeColor(
+            colors.HexColor("#B7C5D6")
+        )
+
         canvas.line(
-            15 * mm, 12 * mm,
-            page_width - 15 * mm, 12 * mm
+            15 * mm,
+            12 * mm,
+            page_width - 15 * mm,
+            12 * mm
         )
 
         canvas.setFont("Helvetica", 8)
-        canvas.setFillColor(colors.HexColor("#555555"))
+
+        canvas.setFillColor(
+            colors.HexColor("#555555")
+        )
 
         canvas.drawString(
-            15 * mm, 7 * mm,
+            15 * mm,
+            7 * mm,
             "HK AURA AI | One Vision. One Intelligence."
         )
 
         canvas.drawRightString(
-            page_width - 15 * mm, 7 * mm,
+            page_width - 15 * mm,
+            7 * mm,
             f"Page {doc.page}"
         )
 
@@ -378,13 +620,12 @@ def create_pdf(data, summary):
     )
 
     buffer.seek(0)
+
     return buffer.getvalue()
-
-
+    
 # ==================================================
-# 6. SESSION STATE
+# 8. SESSION STATE
 # ==================================================
-
 
 DEFAULT_STATE = {
     "aura_rows": [],
@@ -397,9 +638,10 @@ DEFAULT_STATE = {
     "analysis_meta": {}
 }
 
-
 for key, value in DEFAULT_STATE.items():
+
     if key not in st.session_state:
+
         st.session_state[key] = (
             value.copy()
             if isinstance(value, (list, dict))
@@ -408,44 +650,62 @@ for key, value in DEFAULT_STATE.items():
 
 
 # ==================================================
-# 7. HEADER
+# 9. BRAND HEADER
 # ==================================================
 
 render_brand_header()
+
 render_aura_scanner()
 
 render_section_header(
-    "Visual Search Dashboard",
-    "AI-powered object detection and semantic video retrieval."
+    "HK AURA AI",
+    "Unified visual intelligence and video analysis platform."
 )
 
 st.caption(DESCRIPTION)
+
 st.divider()
 
 
 # ==================================================
-# 8. SIDEBAR
+# 10. SIDEBAR
 # ==================================================
 
 with st.sidebar:
+
     st.title(APP_NAME)
+
     st.caption(TAGLINE)
+
     st.divider()
 
     st.subheader("Platform")
+
     st.write("Visual Analysis Dashboard")
-    st.write("Multi-video processing")
-    st.write("AI object detection")
-    st.write("Semantic visual retrieval")
+    st.write("Multi-video Processing")
+    st.write("AI Object Detection")
+    st.write("Semantic Visual Retrieval")
+    st.write("Search Results and Reporting")
 
     st.divider()
 
+    st.subheader("System Information")
+
     st.caption("Prototype Version")
-    st.caption("Use footage you have permission to analyse.")
+
+    st.caption(
+        "Use only video footage you have permission to analyse."
+    )
+
+    st.divider()
+
+    st.caption(
+        "HK AURA AI | One Vision. One Intelligence."
+    )
 
 
 # ==================================================
-# 9. AI STATUS
+# 11. SYSTEM STATUS
 # ==================================================
 
 render_section_header(
@@ -453,93 +713,183 @@ render_section_header(
     "Monitor the availability of the AI modules."
 )
 
+status_col1, status_col2 = st.columns(2)
+
+with status_col1:
+
+    if AI_AVAILABLE:
+
+        render_status(
+            "Object Detection",
+            "Online",
+            "#35d9ff"
+        )
+
+    else:
+
+        render_status(
+            "Object Detection",
+            "Unavailable",
+            "#ff5555"
+        )
+
+with status_col2:
+
+    if SEMANTIC_AVAILABLE:
+
+        render_status(
+            "Semantic Search",
+            "Online",
+            "#35d9ff"
+        )
+
+    else:
+
+        render_status(
+            "Semantic Search",
+            "Unavailable",
+            "#ffb347"
+        )
+
 if not AI_AVAILABLE:
-    render_status("Object Detection", "Unavailable", "#ff5555")
-    st.error("AI detection module could not be loaded.")
-    st.code(AI_ERROR or "Unknown import error")
+
+    st.error(
+        "The object detection module could not be loaded."
+    )
+
+    st.code(
+        AI_ERROR or "Unknown import error"
+    )
+
     st.stop()
 
-render_status("Object Detection", "Online", "#35d9ff")
+if not SEMANTIC_AVAILABLE:
 
-if SEMANTIC_AVAILABLE:
-    render_status("Semantic Search", "Online", "#35d9ff")
-else:
-    render_status("Semantic Search", "Unavailable", "#ffb347")
-    st.warning("Semantic search is currently unavailable.")
-    st.caption(str(SEMANTIC_ERROR))
+    st.warning(
+        "Semantic search is unavailable. "
+        "Object detection can still be used."
+    )
+
+    st.caption(
+        SEMANTIC_ERROR or "Unknown semantic search error"
+    )
+
+st.divider()
 
 
 # ==================================================
-# 10. VIDEO UPLOAD
+# 12. VIDEO UPLOAD
 # ==================================================
 
-st.subheader("Video Upload")
+render_section_header(
+    "Video Upload",
+    "Upload recorded footage for visual analysis."
+)
 
 uploaded_files = st.file_uploader(
     "Upload one or multiple videos",
-    type=["mp4", "mov", "avi"],
+    type=SUPPORTED_VIDEO_TYPES,
     accept_multiple_files=True,
-    help="Supported formats: MP4, MOV and AVI."
+    help=(
+        "Supported formats: MP4, MOV and AVI. "
+        "Use footage you have permission to analyse."
+    )
 )
 
 if uploaded_files:
-    st.info(f"{len(uploaded_files)} video(s) selected.")
+
+    st.info(
+        f"{len(uploaded_files)} video(s) selected."
+    )
+
+else:
+
+    st.caption(
+        "No videos selected yet."
+    )
+
+st.divider()
 
 
 # ==================================================
-# 11. ANALYSIS SETTINGS
+# 13. ANALYSIS SETTINGS
 # ==================================================
 
-st.subheader("Analysis Settings")
+render_section_header(
+    "Analysis Configuration",
+    "Configure the video sampling and detection settings."
+)
 
-col1, col2, col3 = st.columns(3)
+setting_col1, setting_col2, setting_col3 = st.columns(3)
 
-with col1:
+with setting_col1:
+
     confidence = st.slider(
-        "Detection confidence",
+        "Detection Confidence",
         min_value=0.10,
         max_value=0.90,
         value=0.25,
-        step=0.05
+        step=0.05,
+        help=(
+            "Higher values require stronger model confidence."
+        )
     )
 
-with col2:
+with setting_col2:
+
     sample_rate = st.slider(
-        "Frames analysed per second",
+        "Sampling Rate (frames per second)",
         min_value=1,
         max_value=3,
-        value=1
+        value=1,
+        help=(
+            "Controls how frequently frames are sampled."
+        )
     )
 
-with col3:
+with setting_col3:
+
     max_frames = st.number_input(
-        "Maximum frames per video",
+        "Maximum Frames per Video",
         min_value=10,
         max_value=300,
         value=120,
         step=10
     )
 
+st.caption(
+    "Higher sampling rates and frame limits can increase "
+    "processing time and memory usage."
+)
+
+st.divider()
+
 
 # ==================================================
-# 12. VIDEO ANALYSIS
+# 14. VIDEO ANALYSIS ENGINE
 # ==================================================
 
 if uploaded_files:
+
     if st.button(
         "Start Visual Analysis",
         type="primary",
-        use_container_width=True
+        use_container_width=True,
+        key="aura_start_analysis"
     ):
+
         all_rows = []
         matching_frames = []
         semantic_frames = []
 
         progress = st.progress(0.0)
         status = st.empty()
+
         completed_videos = 0
+        failed_videos = 0
 
         for video_index, uploaded in enumerate(uploaded_files):
+
             temp_path = None
             video = None
 
@@ -549,37 +899,74 @@ if uploaded_files:
             )
 
             try:
-                extension = os.path.splitext(uploaded.name)[1].lower()
 
-                if extension not in [".mp4", ".mov", ".avi"]:
+                extension = os.path.splitext(
+                    uploaded.name
+                )[1].lower()
+
+                if extension not in [
+                    ".mp4",
+                    ".mov",
+                    ".avi"
+                ]:
+
                     extension = ".mp4"
 
                 with tempfile.NamedTemporaryFile(
                     delete=False,
                     suffix=extension
                 ) as temp_file:
-                    temp_file.write(uploaded.getbuffer())
+
+                    temp_file.write(
+                        uploaded.getbuffer()
+                    )
+
                     temp_path = temp_file.name
 
                 video = cv2.VideoCapture(temp_path)
 
                 if not video.isOpened():
-                    st.warning(f"Could not open {uploaded.name}.")
+
+                    st.warning(
+                        f"Could not open {uploaded.name}."
+                    )
+
+                    failed_videos += 1
                     continue
 
-                total_frames = int(video.get(cv2.CAP_PROP_FRAME_COUNT))
-                fps = video.get(cv2.CAP_PROP_FPS)
+                total_frames = int(
+                    video.get(cv2.CAP_PROP_FRAME_COUNT)
+                )
 
-                if fps <= 0 or total_frames <= 0:
-                    st.warning(f"Invalid video information: {uploaded.name}")
+                fps = video.get(
+                    cv2.CAP_PROP_FPS
+                )
+
+                if (
+                    fps <= 0
+                    or total_frames <= 0
+                ):
+
+                    st.warning(
+                        f"Invalid video information: {uploaded.name}"
+                    )
+
+                    failed_videos += 1
                     continue
 
                 duration = total_frames / fps
 
-                interval = max(1, int(round(fps / sample_rate)))
+                interval = max(
+                    1,
+                    int(round(fps / sample_rate))
+                )
 
                 frame_numbers = list(
-                    range(0, total_frames, interval)
+                    range(
+                        0,
+                        total_frames,
+                        interval
+                    )
                 )[:int(max_frames)]
 
                 total_sampled = len(frame_numbers)
@@ -591,17 +978,35 @@ if uploaded_files:
                 )
 
                 if total_sampled == 0:
+
+                    failed_videos += 1
                     continue
 
-                for frame_index, frame_number in enumerate(frame_numbers):
-                    video.set(cv2.CAP_PROP_POS_FRAMES, frame_number)
+                video_success = False
+
+                for frame_index, frame_number in enumerate(
+                    frame_numbers
+                ):
+
+                    video.set(
+                        cv2.CAP_PROP_POS_FRAMES,
+                        frame_number
+                    )
+
                     success, frame = video.read()
 
                     if not success:
                         continue
 
-                    timestamp = round(frame_number / fps, 2)
+                    timestamp = round(
+                        frame_number / fps,
+                        2
+                    )
+
                     small_frame = resize_frame(frame)
+
+                    if small_frame is None:
+                        continue
 
                     semantic_frames.append({
                         "video": uploaded.name,
@@ -609,42 +1014,48 @@ if uploaded_files:
                         "image": small_frame.copy()
                     })
 
-                    detections = detect_objects(frame, confidence)
+                    detections = detect_objects(
+                        frame,
+                        confidence
+                    )
 
-                    annotated = annotate_frame(frame, detections)
-                    annotated = resize_frame(annotated)
+                    annotated = annotate_frame(
+                        frame,
+                        detections
+                    )
+
+                    annotated = resize_frame(
+                        annotated
+                    )
 
                     frame_rgb = cv2.cvtColor(
                         annotated,
                         cv2.COLOR_BGR2RGB
                     )
 
-                    unique_objects = {}
-
-                    for item in detections:
-                        label = str(item["object"])
-                        score = float(item["confidence"])
-
-                        if (
-                            label not in unique_objects
-                            or score > unique_objects[label]
-                        ):
-                            unique_objects[label] = score
+                    unique_objects = unique_object_detections(
+                        detections
+                    )
 
                     frame_objects = []
 
                     for label, score in unique_objects.items():
+
                         all_rows.append({
                             "Video": uploaded.name,
                             "Timestamp": timestamp,
                             "Frame": frame_number,
                             "Object": label,
-                            "Confidence": round(score, 3)
+                            "Confidence": round(
+                                score,
+                                3
+                            )
                         })
 
                         frame_objects.append(label)
 
                     if frame_objects:
+
                         matching_frames.append({
                             "video": uploaded.name,
                             "timestamp": timestamp,
@@ -653,205 +1064,345 @@ if uploaded_files:
                             "image": frame_rgb
                         })
 
+                    video_success = True
+
                     overall_progress = (
                         video_index
                         + (frame_index + 1) / total_sampled
                     ) / len(uploaded_files)
 
-                    progress.progress(min(overall_progress, 1.0))
+                    progress.progress(
+                        min(overall_progress, 1.0)
+                    )
 
-                completed_videos += 1
-                st.success(f"Completed: {uploaded.name}")
+                if video_success:
+
+                    completed_videos += 1
+
+                    st.success(
+                        f"Completed: {uploaded.name}"
+                    )
+
+                else:
+
+                    failed_videos += 1
+
+                    st.warning(
+                        f"No readable frames found in {uploaded.name}."
+                    )
 
             except Exception as error:
-                st.error(f"Error processing {uploaded.name}: {error}")
+
+                failed_videos += 1
+
+                st.error(
+                    f"Error processing {uploaded.name}: {error}"
+                )
 
             finally:
+
                 if video is not None:
                     video.release()
 
-                if temp_path and os.path.exists(temp_path):
+                if (
+                    temp_path
+                    and os.path.exists(temp_path)
+                ):
+
                     os.remove(temp_path)
 
-        
+        # ------------------------------------------
+        # SAVE ANALYSIS RESULTS
+        # ------------------------------------------
+
         st.session_state["aura_rows"] = all_rows
+
         st.session_state["aura_frames"] = matching_frames
+
         st.session_state["semantic_frames"] = semantic_frames
+
         st.session_state["semantic_results"] = []
+
         st.session_state["semantic_last_query"] = ""
+
         st.session_state["semantic_search_results"] = []
+
         st.session_state["semantic_search_error"] = None
 
         st.session_state["analysis_meta"] = {
             "completed_videos": completed_videos,
+            "failed_videos": failed_videos,
             "selected_videos": len(uploaded_files),
             "sampled_frames": len(semantic_frames),
+            "object_observations": len(all_rows),
             "completed_at": datetime.now().isoformat()
         }
-        
-        
 
         progress.progress(1.0)
-        status.success("Video analysis process completed.")
+
+        status.success(
+            "Video analysis process completed."
+        )
 
         st.success(
             f"Successfully sampled {len(semantic_frames)} frames."
         )
 
         if all_rows:
+
             st.success(
                 f"Recorded {len(all_rows)} object observations."
             )
+
         else:
+
             st.warning(
                 "No objects were detected. "
                 "You can still try semantic search on sampled frames."
             )
 
+        if failed_videos:
+
+            st.warning(
+                f"{failed_videos} video(s) could not be fully processed."
+            )
+
+        st.rerun()
+
 
 # ==================================================
-# 13. OBJECT SEARCH AND DASHBOARD
+# 15. ANALYSIS COMPLETION SUMMARY
 # ==================================================
 
-if st.session_state["aura_rows"]:
-    results_df = pd.DataFrame(
-        st.session_state["aura_rows"]
-    )
+analysis_meta = st.session_state.get(
+    "analysis_meta",
+    {}
+)
 
-    results_df["Timestamp"] = pd.to_numeric(
-        results_df["Timestamp"],
-        errors="coerce"
-    )
-
-    results_df["Frame"] = pd.to_numeric(
-        results_df["Frame"],
-        errors="coerce"
-    )
-
-    results_df["Confidence"] = pd.to_numeric(
-        results_df["Confidence"],
-        errors="coerce"
-    )
+if analysis_meta:
 
     st.divider()
 
     render_section_header(
-        "AI Search Results",
-        "Explore and filter detected objects across uploaded videos."
+        "Analysis Summary",
+        "Overview of the most recent processing session."
     )
 
-    render_metric_cards([
-        ("Total Observations", len(results_df), "Detected object records"),
-        ("Videos Analysed", results_df["Video"].nunique(), "Uploaded video files"),
-        ("Object Categories", results_df["Object"].nunique(), "Unique detected classes")
-    ])
+    metric1, metric2, metric3, metric4 = st.columns(4)
 
-    st.divider()
-    st.subheader("Object Search")
-
-    search = st.text_input(
-        "Search detected objects",
-        placeholder="Example: car, chair, bottle"
+    metric1.metric(
+        "Videos Completed",
+        analysis_meta.get("completed_videos", 0)
     )
 
-    video_options = (
-        ["All Videos"]
-        + sorted(results_df["Video"].unique().tolist())
+    metric2.metric(
+        "Videos Failed",
+        analysis_meta.get("failed_videos", 0)
     )
 
-    selected_video = st.selectbox(
-        "Filter by video",
-        video_options
+    metric3.metric(
+        "Frames Sampled",
+        analysis_meta.get("sampled_frames", 0)
     )
+
+    metric4.metric(
+        "Object Observations",
+        analysis_meta.get("object_observations", 0)
+    )
+
+    st.caption(
+        "Last completed analysis: "
+        + str(
+            analysis_meta.get(
+                "completed_at",
+                "Unknown"
+            )
+            )
+    )
+
+st.divider()
+
+
+# ==================================================
+# 16. OBJECT DETECTION DASHBOARD
+# ==================================================
+
+render_section_header(
+    "Object Detection Dashboard",
+    "Explore detected objects across analysed videos."
+)
+
+if st.session_state["aura_rows"]:
+
+    df = pd.DataFrame(
+        st.session_state["aura_rows"]
+    )
+
+    # ----------------------------------------------
+    # OBJECT SEARCH AND FILTERS
+    # ----------------------------------------------
+
+    st.subheader("Search and Filter")
+
+    filter_col1, filter_col2 = st.columns(2)
+
+    with filter_col1:
+
+        object_options = sorted(
+            df["Object"].dropna().unique().tolist()
+        )
+
+        selected_objects = st.multiselect(
+            "Filter by detected object",
+            options=object_options,
+            default=object_options,
+            key="aura_object_filter"
+        )
+
+    with filter_col2:
+
+        video_options = sorted(
+            df["Video"].dropna().unique().tolist()
+        )
+
+        selected_videos = st.multiselect(
+            "Filter by video",
+            options=video_options,
+            default=video_options,
+            key="aura_video_filter"
+        )
 
     minimum_confidence = st.slider(
-        "Minimum confidence",
+        "Minimum detection confidence",
         min_value=0.0,
         max_value=1.0,
         value=0.0,
-        step=0.05
+        step=0.05,
+        key="aura_dashboard_confidence"
     )
 
-    filtered = results_df.copy()
+    filtered_df = df[
+        df["Object"].isin(selected_objects)
+        & df["Video"].isin(selected_videos)
+        & (
+            df["Confidence"]
+            >= minimum_confidence
+        )
+    ].copy()
 
-    if search.strip():
-        filtered = filtered[
-            filtered["Object"].str.contains(
-                search.strip(),
-                case=False,
-                na=False
-            )
-        ]
-
-    if selected_video != "All Videos":
-        filtered = filtered[
-            filtered["Video"] == selected_video
-        ]
-
-    filtered = filtered[
-        filtered["Confidence"] >= minimum_confidence
-    ]
-
-    st.write(
-        f"Showing {len(filtered)} matching observations."
-    )
-
-    st.dataframe(
-        filtered,
-        use_container_width=True,
-        hide_index=True
-    )
-
-    # OBJECT FREQUENCY
+    # ----------------------------------------------
+    # OVERVIEW METRICS
+    # ----------------------------------------------
 
     st.divider()
+
+    metric1, metric2, metric3 = st.columns(3)
+
+    metric1.metric(
+        "Total Observations",
+        len(filtered_df)
+    )
+
+    metric2.metric(
+        "Unique Objects",
+        filtered_df["Object"].nunique()
+    )
+
+    metric3.metric(
+        "Videos",
+        filtered_df["Video"].nunique()
+    )
+
+    # ----------------------------------------------
+    # OBJECT FREQUENCY
+    # ----------------------------------------------
+
+    st.divider()
+
     st.subheader("Object Frequency Analysis")
 
-    if not filtered.empty:
+    if not filtered_df.empty:
+
         frequency = (
-            filtered.groupby("Object")
-            .size()
-            .reset_index(name="Observations")
-            .sort_values("Observations", ascending=False)
+            filtered_df["Object"]
+            .value_counts()
+            .reset_index()
         )
+
+        frequency.columns = [
+            "Object",
+            "Observations"
+        ]
 
         st.bar_chart(
             frequency.set_index("Object")
         )
-    else:
-        st.info(
-            "No observations match the selected filters."
+
+        st.dataframe(
+            frequency,
+            use_container_width=True,
+            hide_index=True
         )
 
+    else:
+
+        st.info(
+            "No records match the selected filters."
+        )
+
+    # ----------------------------------------------
     # CONFIDENCE ANALYSIS
+    # ----------------------------------------------
 
     st.divider()
+
     st.subheader("Detection Confidence Analysis")
 
-    if not filtered.empty:
-        confidence_summary = (
-            filtered.groupby("Object")["Confidence"]
-            .mean()
-            .reset_index()
-            .sort_values("Confidence", ascending=False)
+    if not filtered_df.empty:
+
+        average_confidence = (
+            filtered_df["Confidence"].mean()
         )
 
-        st.bar_chart(
-            confidence_summary.set_index("Object")
-        )
-    else:
-        st.info(
-            "No confidence data available for the selected filters."
+        highest_confidence = (
+            filtered_df["Confidence"].max()
         )
 
+        lowest_confidence = (
+            filtered_df["Confidence"].min()
+        )
+
+        confidence_col1, confidence_col2, confidence_col3 = (
+            st.columns(3)
+        )
+
+        confidence_col1.metric(
+            "Average Confidence",
+            f"{average_confidence:.3f}"
+        )
+
+        confidence_col2.metric(
+            "Highest Confidence",
+            f"{highest_confidence:.3f}"
+        )
+
+        confidence_col3.metric(
+            "Lowest Confidence",
+            f"{lowest_confidence:.3f}"
+        )
+
+    # ----------------------------------------------
     # VIDEO SUMMARY
+    # ----------------------------------------------
 
     st.divider()
+
     st.subheader("Video-wise Analysis")
 
-    if not filtered.empty:
+    if not filtered_df.empty:
+
         video_summary = (
-            filtered.groupby("Video")
+            filtered_df.groupby("Video")
             .agg(
                 Observations=("Object", "count"),
                 Unique_Objects=("Object", "nunique"),
@@ -860,112 +1411,178 @@ if st.session_state["aura_rows"]:
             .reset_index()
         )
 
+        video_summary["Average_Confidence"] = (
+            video_summary["Average_Confidence"].round(3)
+        )
+
         st.dataframe(
             video_summary,
             use_container_width=True,
             hide_index=True
         )
-    else:
-        st.info("No video summary available.")
 
-    # DETECTION FRAME GALLERY
-
-    st.divider()
-    st.subheader("Detection Frame Gallery")
-
-    gallery = st.session_state["aura_frames"]
-
-    if gallery:
-        gallery_count = min(len(gallery), 12)
-
-        st.caption(
-            f"Showing up to {gallery_count} detection frames."
-        )
-
-        for start in range(0, gallery_count, 3):
-            cols = st.columns(3)
-
-            for col, item in zip(
-                cols,
-                gallery[start:start + 3]
-            ):
-                with col:
-                    st.image(
-                        item["image"],
-                        use_container_width=True
-                    )
-
-                    st.caption(
-                        f'{item["video"]} | '
-                        f'{item["timestamp"]} s'
-                    )
-
-                    st.write(
-                        "Objects: "
-                        + ", ".join(item["objects"])
-                    )
-    else:
-        render_empty_state(
-            "No detection frames available."
-        )
-
-    # DOWNLOAD REPORTS
+    # ----------------------------------------------
+    # DETECTION RECORDS
+    # ----------------------------------------------
 
     st.divider()
 
-    render_section_header(
-        "Download Analysis Reports",
-        "Export the filtered analysis data."
-    )
+    st.subheader("Detection Records")
 
-    csv_data = filtered.to_csv(
-        index=False
-    ).encode("utf-8")
+    if not filtered_df.empty:
 
-    st.download_button(
-        "Download CSV Report",
-        data=csv_data,
-        file_name="HK_AURA_AI_Report.csv",
-        mime="text/csv",
-        use_container_width=True
-    )
-
-    if not filtered.empty:
-        report_summary = (
-            filtered.groupby("Object")
-            .size()
-            .reset_index(name="Observations")
-            .sort_values("Observations", ascending=False)
+        st.dataframe(
+            filtered_df,
+            use_container_width=True,
+            hide_index=True
         )
+
+    else:
+
+        st.info(
+            "No detection records to display."
+        )
+
+    # ----------------------------------------------
+    # DETECTED FRAME GALLERY
+    # ----------------------------------------------
+
+    st.divider()
+
+    st.subheader("Detected Frame Gallery")
+
+    gallery_frames = []
+
+    for frame_data in st.session_state["aura_frames"]:
+
+        if (
+            frame_data["video"] in selected_videos
+            and any(
+                obj in selected_objects
+                for obj in frame_data["objects"]
+            )
+        ):
+
+            gallery_frames.append(frame_data)
+
+    if gallery_frames:
+
+        gallery_frames = gallery_frames[
+            :MAX_GALLERY_IMAGES
+        ]
+
+        gallery_columns = st.columns(3)
+
+        for index, frame_data in enumerate(gallery_frames):
+
+            with gallery_columns[index % 3]:
+
+                st.image(
+                    frame_data["image"],
+                    use_container_width=True
+                )
+
+                st.caption(
+                    f"Video: {frame_data['video']}"
+                )
+
+                st.caption(
+                    f"Timestamp: {frame_data['timestamp']} s"
+                )
+
+                st.caption(
+                    "Objects: "
+                    + ", ".join(frame_data["objects"])
+                )
+
+    else:
+
+        st.info(
+            "No gallery images match the selected filters."
+        )
+
+    # ----------------------------------------------
+    # CSV EXPORT
+    # ----------------------------------------------
+
+    st.divider()
+
+    st.subheader("Export Detection Data")
+
+    if not filtered_df.empty:
+
+        csv_data = filtered_df.to_csv(
+            index=False
+        ).encode("utf-8")
+
+        st.download_button(
+            label="Download Detection CSV",
+            data=csv_data,
+            file_name="hk_aura_detection_report.csv",
+            mime="text/csv",
+            use_container_width=True,
+            key="aura_detection_csv"
+        )
+
+        # ------------------------------------------
+        # PDF EXPORT
+        # ------------------------------------------
+
+        pdf_summary = (
+            filtered_df["Object"]
+            .value_counts()
+            .reset_index()
+        )
+
+        pdf_summary.columns = [
+            "Object",
+            "Observations"
+        ]
 
         try:
+
             pdf_data = create_pdf(
-                filtered,
-                report_summary
+                filtered_df,
+                pdf_summary
             )
 
             st.download_button(
-                "Download PDF Report",
+                label="Download Detection PDF Report",
                 data=pdf_data,
-                file_name="HK_AURA_AI_Report.pdf",
+                file_name="hk_aura_analysis_report.pdf",
                 mime="application/pdf",
-                use_container_width=True
+                use_container_width=True,
+                key="aura_detection_pdf"
             )
 
         except Exception as error:
+
             st.error(
-                f"PDF generation failed: {error}"
+                "PDF report could not be generated."
             )
 
+            st.caption(str(error))
 
+    else:
+
+        st.info(
+            "No filtered records available for export."
+        )
+
+else:
+
+    render_empty_state(
+        "No Analysis Data",
+        "Upload and analyse videos to populate the dashboard."
+    )
+
+st.divider()
 
 
 # ==================================================
-# 14. HK AURA AI — ADVANCED VISUAL SEARCH
+# 17. HK AURA AI — ADVANCED VISUAL SEARCH
 # PART 1: SEARCH AND STRICT FILTERING
 # ==================================================
-
-import math
 
 st.divider()
 
@@ -980,14 +1597,35 @@ st.write(
     "object detection where supported."
 )
 
-st.session_state.setdefault("semantic_search_error", None)
-st.session_state.setdefault("semantic_search_results", [])
-st.session_state.setdefault("semantic_last_query", "")
+st.session_state.setdefault(
+    "semantic_search_error",
+    None
+)
+
+st.session_state.setdefault(
+    "semantic_search_results",
+    []
+)
+
+st.session_state.setdefault(
+    "semantic_last_query",
+    ""
+)
+
+
+# ==================================================
+# 18. SEARCH AVAILABILITY
+# ==================================================
 
 if not SEMANTIC_AVAILABLE:
 
-    st.error("Semantic search module is unavailable.")
-    st.caption(str(SEMANTIC_ERROR))
+    st.error(
+        "Semantic search module is unavailable."
+    )
+
+    st.caption(
+        str(SEMANTIC_ERROR)
+    )
 
 elif not st.session_state.get("semantic_frames"):
 
@@ -997,15 +1635,20 @@ elif not st.session_state.get("semantic_frames"):
 
 else:
 
+    # ----------------------------------------------
+    # SEARCH INPUT
+    # ----------------------------------------------
+
     semantic_query = st.text_input(
         "What do you want to find?",
         key="aura_semantic_query_v2",
         placeholder="Example: person near a car"
     )
 
-    col1, col2 = st.columns(2)
+    search_col1, search_col2 = st.columns(2)
 
-    with col1:
+    with search_col1:
+
         max_results = st.slider(
             "Maximum results",
             min_value=1,
@@ -1014,7 +1657,8 @@ else:
             key="aura_semantic_max_v2"
         )
 
-    with col2:
+    with search_col2:
+
         minimum_similarity = st.slider(
             "Minimum similarity",
             min_value=0.0,
@@ -1029,6 +1673,10 @@ else:
         "Object verification applies only to supported object classes."
     )
 
+    # ----------------------------------------------
+    # SEARCH EXECUTION
+    # ----------------------------------------------
+
     if st.button(
         "Search Video Library",
         type="primary",
@@ -1038,12 +1686,19 @@ else:
 
         if not semantic_query.strip():
 
-            st.warning("Enter a search description first.")
+            st.warning(
+                "Enter a search description first."
+            )
 
         else:
 
-            st.session_state["semantic_search_results"] = []
-            st.session_state["semantic_search_error"] = None
+            st.session_state[
+                "semantic_search_results"
+            ] = []
+
+            st.session_state[
+                "semantic_search_error"
+            ] = None
 
             try:
 
@@ -1054,7 +1709,9 @@ else:
                     candidates = search_video_frames(
                         semantic_query.strip(),
                         st.session_state["semantic_frames"],
-                        top_k=len(st.session_state["semantic_frames"])
+                        top_k=len(
+                            st.session_state["semantic_frames"]
+                        )
                     )
 
                     filtered_results = []
@@ -1065,29 +1722,39 @@ else:
 
                     for result in candidates:
 
-                        try:
-                            score = float(
-                                result.get("similarity", 0.0)
-                            )
-                        except (TypeError, ValueError):
+                        score = safe_float(
+                            result.get("similarity", 0.0),
+                            default=-1.0
+                        )
+
+                        if (
+                            not math.isfinite(score)
+                            or score < minimum_similarity
+                        ):
+
                             continue
 
-                        if not math.isfinite(score):
-                            continue
-
-                        if score < minimum_similarity:
-                            continue
-
-                        status = result.get(
+                        verification_status = result.get(
                             "verification_status",
                             ""
                         )
 
-                        # Strict filtering for supported object terms.
-                        if query_groups and status != "Required objects detected":
+                        if (
+                            query_groups
+                            and verification_status
+                            != "Required objects detected"
+                        ):
+
                             continue
 
                         filtered_results.append(result)
+
+                    filtered_results.sort(
+                        key=lambda item: safe_float(
+                            item.get("similarity", 0.0)
+                        ),
+                        reverse=True
+                    )
 
                     st.session_state[
                         "semantic_search_results"
@@ -1107,19 +1774,16 @@ else:
                     "semantic_search_error"
                 ] = str(error)
 
-# ==================================================
-# SEARCH RESULTS
-# PART 2 CONTINUES HERE
-# ==================================================
 
 # ==================================================
-# 14. SEARCH RESULTS
-# PART 2: DISPLAY AND EXPORT
+# 19. SEARCH RESULTS DISPLAY
 # ==================================================
 
 if st.session_state.get("semantic_search_error"):
 
-    st.error("Visual search could not be completed.")
+    st.error(
+        "Visual search could not be completed."
+    )
 
     st.caption(
         st.session_state["semantic_search_error"]
@@ -1127,47 +1791,82 @@ if st.session_state.get("semantic_search_error"):
 
 elif st.session_state.get("semantic_search_results"):
 
-    results = st.session_state["semantic_search_results"]
+    results = st.session_state[
+        "semantic_search_results"
+    ]
 
     verified_count = sum(
-        1 for result in results
+        1
+        for result in results
         if result.get("verification_status")
         == "Required objects detected"
     )
 
     st.success(
-        f"{len(results)} verified visual candidate(s) found."
+        f"{len(results)} visual candidate(s) found."
     )
 
     metric1, metric2 = st.columns(2)
 
-    metric1.metric("Results", len(results))
-    metric2.metric("Object verified", verified_count)
+    metric1.metric(
+        "Results",
+        len(results)
+    )
+
+    metric2.metric(
+        "Object-Verified Candidates",
+        verified_count
+    )
 
     st.caption(
         "Search query: "
         + str(
             st.session_state.get(
-                "semantic_last_query", ""
+                "semantic_last_query",
+                ""
             )
         )
     )
 
-    for index, result in enumerate(results, start=1):
+    # ----------------------------------------------
+    # INDIVIDUAL SEARCH RESULTS
+    # ----------------------------------------------
+
+    for index, result in enumerate(
+        results,
+        start=1
+    ):
 
         st.divider()
 
-        status = result.get("verification_status", "")
+        verification_status = result.get(
+            "verification_status",
+            ""
+        )
 
-if status == "Required objects detected":
-    st.markdown(f"### Object-Verified Candidate {index}")
-    st.success("Required object classes detected")
+        if (
+            verification_status
+            == "Required objects detected"
+        ):
 
-else:
-    st.markdown(f"### Semantic Candidate {index}")
-    st.info("Visual similarity match — object verification not established")
+            st.markdown(
+                f"### Object-Verified Candidate {index}"
+            )
 
-        st.success("Required object classes detected")
+            st.success(
+                "Required object classes detected"
+            )
+
+        else:
+
+            st.markdown(
+                f"### Semantic Candidate {index}"
+            )
+
+            st.info(
+                "Visual similarity match — "
+                "object verification not established."
+            )
 
         image = result.get("image")
 
@@ -1180,20 +1879,23 @@ else:
 
         st.write(
             "**Video:**",
-            str(result.get("video", "Unknown video"))
+            safe_text(
+                result.get("video"),
+                "Unknown video"
+            )
         )
 
         st.write(
             "**Timestamp:**",
-            str(result.get("timestamp", "Unknown"))
+            safe_text(
+                result.get("timestamp"),
+                "Unknown"
+            )
         )
 
-        try:
-            similarity = float(
-                result.get("similarity", 0.0)
-            )
-        except (TypeError, ValueError):
-            similarity = 0.0
+        similarity = safe_float(
+            result.get("similarity", 0.0)
+        )
 
         st.write(
             "**CLIP similarity:**",
@@ -1201,35 +1903,63 @@ else:
         )
 
         detected_objects = result.get(
-            "verified_objects", []
+            "verified_objects",
+            []
         )
 
         st.write(
             "**Detected objects:**",
-            ", ".join(map(str, detected_objects))
+            ", ".join(
+                map(str, detected_objects)
+            )
             if detected_objects
             else "No objects confirmed"
         )
 
-    # CSV EXPORT
+    # ----------------------------------------------
+    # SEARCH RESULT CSV EXPORT
+    # ----------------------------------------------
 
     export_rows = []
 
     for result in results:
 
         export_rows.append({
-            "Video": result.get("video", ""),
-            "Timestamp": result.get("timestamp", ""),
-            "Similarity": result.get("similarity", 0.0),
-            "Verification": result.get(
-                "verification_status", ""
+
+            "Video": result.get(
+                "video",
+                ""
             ),
+
+            "Timestamp": result.get(
+                "timestamp",
+                ""
+            ),
+
+            "Similarity": safe_float(
+                result.get("similarity", 0.0)
+            ),
+
+            "Verification": result.get(
+                "verification_status",
+                ""
+            ),
+
             "Verified Objects": ", ".join(
-                map(str, result.get("verified_objects", []))
+                map(
+                    str,
+                    result.get(
+                        "verified_objects",
+                        []
+                    )
+                )
             )
+
         })
 
-    export_df = pd.DataFrame(export_rows)
+    export_df = pd.DataFrame(
+        export_rows
+    )
 
     csv_data = export_df.to_csv(
         index=False
@@ -1249,7 +1979,7 @@ else:
     if st.session_state.get("semantic_last_query"):
 
         st.info(
-            "No verified candidates found. "
+            "No candidates passed the current filters. "
             "Try another description or adjust the similarity threshold."
         )
 
@@ -1259,99 +1989,164 @@ else:
             "Enter a description above and run a visual search."
         )
 
+st.divider()
+
 
 # ==================================================
-# 15. ANALYSIS INFORMATION
+# 20. SYSTEM DIAGNOSTICS
 # ==================================================
 
-if st.session_state["analysis_meta"]:
-    st.divider()
+render_section_header(
+    "System Diagnostics",
+    "Review the current application and analysis state."
+)
 
-    render_section_header(
-        "Analysis Session Information",
-        "Summary of the most recent analysis session."
+diagnostic_col1, diagnostic_col2 = st.columns(2)
+
+with diagnostic_col1:
+
+    st.subheader("AI Modules")
+
+    st.write(
+        "Object Detection:",
+        "Online" if AI_AVAILABLE else "Unavailable"
     )
 
-    meta = st.session_state["analysis_meta"]
+    st.write(
+        "Semantic Search:",
+        "Online" if SEMANTIC_AVAILABLE else "Unavailable"
+    )
 
-    render_metric_cards([
-        (
-            "Completed Videos",
-            meta.get("completed_videos", 0),
-            "Successfully processed"
-        ),
-        (
-            "Selected Videos",
-            meta.get("selected_videos", 0),
-            "Uploaded files"
-        ),
-        (
-            "Sampled Frames",
-            meta.get("sampled_frames", 0),
-            "Frames available for search"
+with diagnostic_col2:
+
+    st.subheader("Analysis State")
+
+    st.write(
+        "Stored frames:",
+        len(st.session_state.get("semantic_frames", []))
+    )
+
+    st.write(
+        "Object observations:",
+        len(st.session_state.get("aura_rows", []))
+    )
+
+    st.write(
+        "Search results:",
+        len(st.session_state.get("semantic_search_results", []))
+    )
+
+
+# ==================================================
+# 21. ERROR INFORMATION
+# ==================================================
+
+if not AI_AVAILABLE:
+
+    with st.expander("Object Detection Error Details"):
+
+        st.code(
+            AI_ERROR or "No additional error information."
         )
-    ])
 
-    if meta.get("completed_at"):
-        try:
-            completed_time = datetime.fromisoformat(
-                meta["completed_at"]
-            )
+if not SEMANTIC_AVAILABLE:
 
-            st.caption(
-                "Analysis completed: "
-                + completed_time.strftime(
-                    "%d %b %Y, %I:%M %p"
-                )
-            )
+    with st.expander("Semantic Search Error Details"):
 
-        except (TypeError, ValueError):
-            pass
+        st.code(
+            SEMANTIC_ERROR or "No additional error information."
+        )
 
+if st.session_state.get("semantic_search_error"):
 
-# ==================================================
-# 16. CLEAR RESULTS
-# ==================================================
+    with st.expander("Last Search Error Details"):
 
-st.divider()
-
-with st.expander("Reset Analysis"):
-    st.warning(
-        "This clears the current analysis results from the app session."
-    )
-
-    if st.button(
-        "Clear All Analysis Results",
-        type="secondary"
-    ):
-        for key, value in DEFAULT_STATE.items():
-            st.session_state[key] = (
-                value.copy()
-                if isinstance(value, (list, dict))
-                else value
-            )
-
-        st.rerun()
+        st.code(
+            st.session_state["semantic_search_error"]
+        )
 
 
 # ==================================================
-# 17. FOOTER
+# 22. RESET ANALYSIS DATA
 # ==================================================
 
 st.divider()
 
-st.caption(
-    "HK AURA AI | One Vision. One Intelligence."
+render_section_header(
+    "Session Controls",
+    "Manage the currently stored analysis data."
 )
 
-st.caption(
-    "This prototype analyses uploaded video frames for visual information. "
-    "Use only footage you have permission to analyse. "
-    "It does not identify people or provide identity recognition."
+st.warning(
+    "Resetting analysis data clears the current session's "
+    "stored results. Uploaded videos must be analysed again."
 )
 
-st.caption(
-    "Session time: "
-    + datetime.now().strftime("%d %b %Y, %I:%M %p")
-    )
-            
+if st.button(
+    "Reset Analysis Data",
+    type="secondary",
+    use_container_width=True,
+    key="aura_reset_analysis"
+):
+
+    for key, value in DEFAULT_STATE.items():
+
+        st.session_state[key] = (
+            value.copy()
+            if isinstance(value, (list, dict))
+            else value
+        )
+
+    st.rerun()
+
+
+# ==================================================
+# 23. APPLICATION FOOTER
+# ==================================================
+
+st.divider()
+
+st.markdown(
+    """
+    <div style="
+        text-align:center;
+        padding:24px 10px;
+        border-radius:14px;
+        background:rgba(30, 50, 80, 0.12);
+    ">
+
+        <h2 style="
+            margin-bottom:5px;
+            letter-spacing:2px;
+        ">
+            HK AURA AI
+        </h2>
+
+        <p style="
+            font-size:14px;
+            opacity:0.8;
+        ">
+            One Vision. One Intelligence.
+        </p>
+
+        <p style="
+            font-size:12px;
+            opacity:0.65;
+        ">
+            AI-Powered Visual Analysis and Video Information Retrieval
+        </p>
+
+        <p style="
+            font-size:11px;
+            opacity:0.55;
+        ">
+            Student Innovation Prototype
+        </p>
+
+    </div>
+    """,
+    unsafe_allow_html=True
+)
+
+
+    
