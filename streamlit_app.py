@@ -1710,25 +1710,40 @@ else:
                 "semantic_search_error"
             ] = None
 
-            try:
+            
+try:
 
-                with st.spinner(
-                    "Searching frames and checking supported objects..."
-                ):
+    with st.spinner(
+        "HK AURA AI is analysing and verifying video frames..."
+    ):
 
-                    candidates = search_video_frames(
-                        semantic_query.strip(),
-                        st.session_state["semantic_frames"],
-                        top_k=len(
-                            st.session_state["semantic_frames"]
-                        )
-                    )
+        filtered_results = unified_visual_search(
+            query=semantic_query.strip(),
+            frames=st.session_state["semantic_frames"],
+            maximum_results=10,
+            minimum_similarity=0.20
+        )
 
-                    filtered_results = []
+        st.session_state["semantic_results"] = filtered_results
 
-                    query_groups = get_required_object_groups(
-                        semantic_query.strip()
-                    )
+        if filtered_results:
+            st.success(
+                f"HK AURA AI found {len(filtered_results)} "
+                "verified candidate frame(s)."
+            )
+        else:
+            st.info(
+                "No frames passed the current verification checks."
+            )
+
+except Exception as error:
+
+    st.error(
+        f"HK AURA AI search error: {error}"
+    )
+
+    st.session_state["semantic_results"] = []
+    
 
                     for result in candidates:
 
