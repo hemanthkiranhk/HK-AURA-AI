@@ -948,12 +948,9 @@ if st.session_state["aura_rows"]:
 
 
 
-
-
-
 # ==================================================
 # 14. HK AURA AI — ADVANCED VISUAL SEARCH
-# RANKING, OBJECT VERIFICATION AND RESULTS
+# PART 1: SEARCH AND STRICT FILTERING
 # ==================================================
 
 import math
@@ -967,8 +964,8 @@ render_section_header(
 
 st.write(
     "Describe the visual content you want to find. "
-    "Results are ranked using CLIP and separately checked "
-    "using object detection where applicable."
+    "Results are ranked using CLIP and checked using "
+    "object detection where supported."
 )
 
 st.session_state.setdefault("semantic_search_error", None)
@@ -997,7 +994,6 @@ else:
     col1, col2 = st.columns(2)
 
     with col1:
-
         max_results = st.slider(
             "Maximum results",
             min_value=1,
@@ -1007,7 +1003,6 @@ else:
         )
 
     with col2:
-
         minimum_similarity = st.slider(
             "Minimum similarity",
             min_value=0.0,
@@ -1018,8 +1013,8 @@ else:
         )
 
     st.caption(
-        "A lower threshold shows more candidates. "
-        "Similarity is a ranking signal, not proof of a match."
+        "Similarity is a ranking signal, not proof of a match. "
+        "Object verification applies only to supported object classes."
     )
 
     if st.button(
@@ -1035,10 +1030,13 @@ else:
 
         else:
 
+            st.session_state["semantic_search_results"] = []
+            st.session_state["semantic_search_error"] = None
+
             try:
 
                 with st.spinner(
-                    "Searching analysed frames and checking objects..."
+                    "Searching frames and checking supported objects..."
                 ):
 
                     candidates = search_video_frames(
@@ -1048,6 +1046,10 @@ else:
                     )
 
                     filtered_results = []
+
+                    query_groups = get_required_object_groups(
+                        semantic_query.strip()
+                    )
 
                     for result in candidates:
 
@@ -1064,6 +1066,15 @@ else:
                         if score < minimum_similarity:
                             continue
 
+                        status = result.get(
+                            "verification_status",
+                            ""
+                        )
+
+                        # Strict filtering for supported object terms.
+                        if query_groups and status != "Required objects detected":
+                            continue
+
                         filtered_results.append(result)
 
                     st.session_state[
@@ -1073,10 +1084,6 @@ else:
                     st.session_state[
                         "semantic_last_query"
                     ] = semantic_query.strip()
-
-                    st.session_state[
-                        "semantic_search_error"
-                    ] = None
 
             except Exception as error:
 
@@ -1088,9 +1095,14 @@ else:
                     "semantic_search_error"
                 ] = str(error)
 
-
 # ==================================================
 # SEARCH RESULTS
+# PART 2 CONTINUES HERE
+# ==================================================
+
+# ==================================================
+# 14. SEARCH RESULTS
+# PART 2: DISPLAY AND EXPORT
 # ==================================================
 
 if st.session_state.get("semantic_search_error"):
@@ -1111,62 +1123,31 @@ elif st.session_state.get("semantic_search_results"):
         == "Required objects detected"
     )
 
-    possible_count = len(results) - verified_count
-
     st.success(
-        f"{len(results)} visual candidate(s) found."
+        f"{len(results)} verified visual candidate(s) found."
     )
 
-    metric1, metric2, metric3 = st.columns(3)
+    metric1, metric2 = st.columns(2)
 
-    metric1.metric("Total candidates", len(results))
+    metric1.metric("Results", len(results))
     metric2.metric("Object verified", verified_count)
-    metric3.metric("Other candidates", possible_count)
 
     st.caption(
         "Search query: "
-        + str(st.session_state.get("semantic_last_query", ""))
+        + str(
+            st.session_state.get(
+                "semantic_last_query", ""
+            )
+        )
     )
 
     for index, result in enumerate(results, start=1):
 
         st.divider()
 
-        status = str(
-            result.get("verification_status", "")
-        )
+        st.markdown(f"### Verified Candidate {index}")
 
-        if status == "Required objects detected":
-
-            st.markdown(
-                f"### Verified Match {index}"
-            )
-
-            st.success("Required object classes detected")
-
-        elif status == "Verification unavailable":
-
-            st.markdown(
-                f"### Possible Match {index}"
-            )
-
-            st.warning("Object verification unavailable")
-
-        elif status == "Object verification not confirmed":
-
-            st.markdown(
-                f"### Possible Match {index}"
-            )
-
-            st.warning("Required objects were not confirmed")
-
-        else:
-
-            st.markdown(
-                f"### Visual Match {index}"
-            )
-
-            st.info("Semantic match only")
+        st.success("Required object classes detected")
 
         image = result.get("image")
 
@@ -1188,13 +1169,10 @@ elif st.session_state.get("semantic_search_results"):
         )
 
         try:
-
             similarity = float(
                 result.get("similarity", 0.0)
             )
-
         except (TypeError, ValueError):
-
             similarity = 0.0
 
         st.write(
@@ -1207,46 +1185,28 @@ elif st.session_state.get("semantic_search_results"):
         )
 
         st.write(
-            "**Verified objects:**",
+            "**Detected objects:**",
             ", ".join(map(str, detected_objects))
             if detected_objects
             else "No objects confirmed"
         )
 
-        verification_error = result.get(
-            "verification_error"
-        )
-
-        if verification_error:
-
-            with st.expander("Verification diagnostic"):
-
-                st.code(str(verification_error))
-
-    # ==================================================
     # CSV EXPORT
-    # ==================================================
 
     export_rows = []
 
     for result in results:
 
         export_rows.append({
-
             "Video": result.get("video", ""),
-
             "Timestamp": result.get("timestamp", ""),
-
             "Similarity": result.get("similarity", 0.0),
-
             "Verification": result.get(
                 "verification_status", ""
             ),
-
             "Verified Objects": ", ".join(
                 map(str, result.get("verified_objects", []))
             )
-
         })
 
     export_df = pd.DataFrame(export_rows)
@@ -1269,45 +1229,15 @@ else:
     if st.session_state.get("semantic_last_query"):
 
         st.info(
-            "No candidates passed the selected similarity threshold. "
-            "Try a different description or lower the threshold."
+            "No verified candidates found. "
+            "Try another description or adjust the similarity threshold."
         )
 
     else:
 
         st.info(
             "Enter a description above and run a visual search."
-            )
-        
-
-
-
-                
-
-        
-            
-
-                            
-
-            
-
-
-    
-    
-                
-
-
-    
-
-    
-        
-                        
-            
-
-
-    
-        
-        
+        )
 
 
 # ==================================================
