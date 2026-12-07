@@ -1,30 +1,32 @@
 
 # ============================================================
 # HK AURA AI — UNIFIED VISUAL INTELLIGENCE
-# PART 1: CORE IMAGE ANALYSIS
+# VERSION 2.1
+# ONE VISION. ONE INTELLIGENCE.
 # ============================================================
 
+import re
 import cv2
 import numpy as np
 
 from PIL import Image
-from typing import Dict, Any, List
+from typing import Dict, Any
 
 from object_detection import detect_objects
 
 
-# ------------------------------------------------------------
+# ============================================================
 # CONFIGURATION
-# ------------------------------------------------------------
+# ============================================================
 
-AURA_VERSION = "2.0"
+AURA_VERSION = "2.1"
 
 DEFAULT_CONFIDENCE = 0.30
 
 
-# ------------------------------------------------------------
-# IMAGE CONVERSION
-# ------------------------------------------------------------
+# ============================================================
+# PART 1 — IMAGE CONVERSION
+# ============================================================
 
 def prepare_image(image):
 
@@ -69,15 +71,19 @@ def prepare_image(image):
     return None
 
 
-# ------------------------------------------------------------
-# OBJECT ANALYSIS
-# ------------------------------------------------------------
+# ============================================================
+# PART 2 — OBJECT ANALYSIS
+# ============================================================
 
-def analyze_objects(image, confidence=DEFAULT_CONFIDENCE):
+def analyze_objects(
+    image,
+    confidence=DEFAULT_CONFIDENCE
+):
 
     prepared = prepare_image(image)
 
     if prepared is None:
+
         return {
             "success": False,
             "objects": [],
@@ -152,15 +158,16 @@ def analyze_objects(image, confidence=DEFAULT_CONFIDENCE):
         }
 
 
-# ------------------------------------------------------------
-# VISUAL ATTRIBUTE ANALYSIS
-# ------------------------------------------------------------
+# ============================================================
+# PART 3 — VISUAL INFORMATION
+# ============================================================
 
 def describe_visual_content(image):
 
     prepared = prepare_image(image)
 
     if prepared is None:
+
         return {
             "success": False,
             "description": "Image unavailable"
@@ -173,13 +180,14 @@ def describe_visual_content(image):
         3
     )
 
-    orientation = (
-        "Landscape"
-        if width > height
-        else "Portrait"
-        if height > width
-        else "Square"
-    )
+    if width > height:
+        orientation = "Landscape"
+
+    elif height > width:
+        orientation = "Portrait"
+
+    else:
+        orientation = "Square"
 
     return {
 
@@ -198,9 +206,9 @@ def describe_visual_content(image):
     }
 
 
-# ------------------------------------------------------------
-# UNIFIED IMAGE ANALYSIS
-# ------------------------------------------------------------
+# ============================================================
+# PART 4 — UNIFIED IMAGE ANALYSIS
+# ============================================================
 
 def analyze_image(image):
 
@@ -218,9 +226,22 @@ def analyze_image(image):
 
         }
 
+    if not object_results.get("success"):
+
+        return {
+
+            "success": False,
+
+            "error": object_results.get(
+                "error",
+                "Object analysis failed"
+            )
+
+        }
+
     return {
 
-        "success": object_results.get("success", False),
+        "success": True,
 
         "aura_version": AURA_VERSION,
 
@@ -230,41 +251,93 @@ def analyze_image(image):
 
         "analysis_type": "Visual object analysis"
 
-      }
-  
+    }
+
+
 # ============================================================
-# HK AURA AI — UNIFIED VISUAL INTELLIGENCE
-# PART 2: NATURAL LANGUAGE QUERY UNDERSTANDING
+# PART 5 — NATURAL LANGUAGE QUERY UNDERSTANDING
 # ============================================================
-
-import re
-
-
-# ------------------------------------------------------------
-# SEARCH VOCABULARY
-# ------------------------------------------------------------
 
 AURA_OBJECT_TERMS = {
-    "person": ["person", "people", "human", "man", "woman"],
-    "car": ["car", "vehicle", "automobile"],
+
+    "person": [
+        "person",
+        "people",
+        "human",
+        "man",
+        "woman"
+    ],
+
+    "car": [
+        "car",
+        "vehicle",
+        "automobile"
+    ],
+
     "bus": ["bus"],
-    "truck": ["truck", "lorry"],
-    "bicycle": ["bicycle", "bike", "cycle"],
-    "motorcycle": ["motorcycle", "motorbike"],
+
+    "truck": [
+        "truck",
+        "lorry"
+    ],
+
+    "bicycle": [
+        "bicycle",
+        "bike",
+        "cycle"
+    ],
+
+    "motorcycle": [
+        "motorcycle",
+        "motorbike"
+    ],
+
     "dog": ["dog"],
+
     "cat": ["cat"],
+
     "chair": ["chair"],
-    "laptop": ["laptop", "computer"],
-    "cell phone": ["phone", "mobile", "cell phone"],
-    "handbag": ["handbag", "purse"],
-    "backpack": ["backpack", "rucksack"],
-    "suitcase": ["suitcase", "luggage"],
+
+    "laptop": [
+        "laptop",
+        "computer"
+    ],
+
+    "cell phone": [
+        "phone",
+        "mobile",
+        "cell phone"
+    ],
+
+    "handbag": [
+        "handbag",
+        "purse"
+    ],
+
+    "backpack": [
+        "backpack",
+        "rucksack"
+    ],
+
+    "suitcase": [
+        "suitcase",
+        "luggage"
+    ],
+
     "bottle": ["bottle"],
-    "sports ball": ["ball", "sports ball"],
+
+    "sports ball": [
+        "ball",
+        "sports ball"
+    ],
+
     "train": ["train"]
+
 }
 
+
 AURA_ACTIVITY_TERMS = [
+
     "standing",
     "walking",
     "running",
@@ -276,9 +349,12 @@ AURA_ACTIVITY_TERMS = [
     "riding",
     "opening",
     "closing"
+
 ]
 
+
 AURA_ATTRIBUTE_TERMS = [
+
     "red",
     "blue",
     "green",
@@ -290,9 +366,12 @@ AURA_ATTRIBUTE_TERMS = [
     "wearing glasses",
     "wearing a hat",
     "wearing a backpack"
+
 ]
 
+
 AURA_RELATION_TERMS = [
+
     "near",
     "next to",
     "beside",
@@ -303,12 +382,13 @@ AURA_RELATION_TERMS = [
     "left of",
     "right of",
     "inside"
+
 ]
 
 
-# ------------------------------------------------------------
-# TEXT NORMALIZATION
-# ------------------------------------------------------------
+# ============================================================
+# PART 6 — TEXT NORMALIZATION
+# ============================================================
 
 def normalize_aura_text(text):
 
@@ -323,21 +403,29 @@ def normalize_aura_text(text):
         text
     )
 
-    return re.sub(r"\s+", " ", text)
+    return re.sub(
+        r"\s+",
+        " ",
+        text
+    )
 
 
-# ------------------------------------------------------------
-# QUERY UNDERSTANDING
-# ------------------------------------------------------------
+# ============================================================
+# PART 7 — QUERY UNDERSTANDING
+# ============================================================
 
 def understand_search_request(query):
 
     normalized = normalize_aura_text(query)
 
     if not normalized:
+
         return {
+
             "success": False,
+
             "error": "Please enter a search description"
+
         }
 
     requested_objects = []
@@ -346,7 +434,11 @@ def understand_search_request(query):
 
         for synonym in synonyms:
 
-            pattern = r"\b" + re.escape(synonym) + r"\b"
+            pattern = (
+                r"\b"
+                + re.escape(synonym)
+                + r"\b"
+            )
 
             if re.search(pattern, normalized):
 
@@ -356,24 +448,33 @@ def understand_search_request(query):
                 break
 
     requested_activities = [
+
         term
         for term in AURA_ACTIVITY_TERMS
+
         if re.search(
             r"\b" + re.escape(term) + r"\b",
             normalized
         )
+
     ]
 
     requested_attributes = [
+
         term
         for term in AURA_ATTRIBUTE_TERMS
+
         if term in normalized
+
     ]
 
     requested_relations = [
+
         term
         for term in AURA_RELATION_TERMS
+
         if term in normalized
+
     ]
 
     return {
@@ -393,17 +494,19 @@ def understand_search_request(query):
         "requested_relations": requested_relations,
 
         "requires_visual_understanding": bool(
+
             requested_activities
             or requested_attributes
             or requested_relations
+
         )
 
     }
 
 
-# ------------------------------------------------------------
-# OBJECT EVIDENCE CHECK
-# ------------------------------------------------------------
+# ============================================================
+# PART 8 — OBJECT EVIDENCE VERIFICATION
+# ============================================================
 
 def evaluate_object_evidence(
     image_analysis,
@@ -411,18 +514,21 @@ def evaluate_object_evidence(
 ):
 
     if not isinstance(image_analysis, dict):
+
         return {
             "verified": False,
             "reason": "Invalid image analysis"
         }
 
     if not isinstance(search_request, dict):
+
         return {
             "verified": False,
             "reason": "Invalid search request"
         }
 
     if not image_analysis.get("success"):
+
         return {
             "verified": False,
             "reason": "Image analysis unsuccessful"
@@ -433,24 +539,34 @@ def evaluate_object_evidence(
     ).get("objects", [])
 
     detected_labels = {
+
         str(item.get("label", "")).lower()
+
         for item in detected_objects
+
     }
 
     required_objects = search_request.get(
-        "requested_objects", []
+        "requested_objects",
+        []
     )
 
     matched_objects = [
+
         label
         for label in required_objects
+
         if label in detected_labels
+
     ]
 
     missing_objects = [
+
         label
         for label in required_objects
+
         if label not in detected_labels
+
     ]
 
     objects_verified = (
@@ -470,92 +586,159 @@ def evaluate_object_evidence(
         ),
 
         "activity_verification": (
+
             "Requires an action-recognition model"
-            if search_request.get("requested_activities")
+
+            if search_request.get(
+                "requested_activities"
+            )
+
             else "Not requested"
+
         ),
 
         "attribute_verification": (
+
             "Requires visual attribute analysis"
-            if search_request.get("requested_attributes")
+
+            if search_request.get(
+                "requested_attributes"
+            )
+
             else "Not requested"
+
         ),
 
+        "relation_verification": (
 
-        
+            "Requires spatial analysis"
+
+            if search_request.get(
+                "requested_relations"
+            )
+
+            else "Not requested"
+
+        )
+
+    }
+
+
 # ============================================================
-# HK AURA AI — UNIFIED VISUAL INTELLIGENCE
-# PART 3: FRAME-LEVEL QUERY ANALYSIS
+# PART 9 — FRAME-LEVEL QUERY ANALYSIS
 # ============================================================
 
 def analyze_frame_for_query(image, query):
 
-    search_request = understand_search_request(query)
+    search_request = understand_search_request(
+        query
+    )
 
     if not search_request.get("success"):
+
         return {
+
             "success": False,
+
             "error": search_request.get("error")
+
         }
 
     image_analysis = analyze_image(image)
 
     if not image_analysis.get("success"):
+
         return {
+
             "success": False,
+
             "error": "Visual analysis could not be completed"
+
         }
 
     evidence = evaluate_object_evidence(
+
         image_analysis,
+
         search_request
+
     )
 
     return {
+
         "success": True,
+
         "aura_version": AURA_VERSION,
+
         "query": query,
+
         "detected_objects": evidence.get(
-            "detected_objects", []
+            "detected_objects",
+            []
         ),
+
         "matched_objects": evidence.get(
-            "matched_objects", []
+            "matched_objects",
+            []
         ),
+
         "missing_objects": evidence.get(
-            "missing_objects", []
+            "missing_objects",
+            []
         ),
+
         "object_verified": evidence.get(
-            "verified", False
+            "verified",
+            False
         ),
+
         "activities": {
+
             "requested": search_request.get(
-                "requested_activities", []
+                "requested_activities",
+                []
             ),
-            "status": "Not yet verified"
+
+            "status": evidence.get(
+                "activity_verification"
+            )
+
         },
+
         "attributes": {
+
             "requested": search_request.get(
-                "requested_attributes", []
+                "requested_attributes",
+                []
             ),
-            "status": "Not yet verified"
+
+            "status": evidence.get(
+                "attribute_verification"
+            )
+
         },
+
         "relations": {
+
             "requested": search_request.get(
-                "requested_relations", []
+                "requested_relations",
+                []
             ),
-            "status": "Not yet verified"
+
+            "status": evidence.get(
+                "relation_verification"
+            )
+
         },
+
         "image_information": image_analysis.get(
-            "visual_information", {}
-        )
-    }
-    
-
-        "relation_verification": (
-            "Requires spatial analysis"
-            if search_request.get("requested_relations")
-            else "Not requested"
+            "visual_information",
+            {}
         )
 
     }
-  
+
+
+# ============================================================
+# END OF HK AURA AI — UNIFIED VISUAL INTELLIGENCE
+# ============================================================
