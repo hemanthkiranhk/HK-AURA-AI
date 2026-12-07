@@ -660,22 +660,16 @@ for key, value in DEFAULT_STATE.items():
 
 render_aura_scanner()
 
-st.markdown("""
-<div style="
-    background: linear-gradient(135deg, #111827, #263449);
-    padding: 25px;
-    border-radius: 15px;
-    text-align: center;
-    color: white;
-">
-    <h1 style="letter-spacing: 3px; margin-bottom: 8px;">
-        HK AURA AI
-    </h1>
-    <h4>One Vision. One Intelligence.</h4>
-    <p>AI-Powered Visual Analysis and Video Information Retrieval</p>
-    <small>Student Innovation Prototype</small>
-</div>
-""", unsafe_allow_html=True)
+st.divider()
+
+st.title("HK AURA AI")
+st.subheader("One Vision. One Intelligence.")
+
+st.write(
+    "AI-Powered Visual Analysis and Video Information Retrieval"
+)
+
+st.caption("Student Innovation Prototype")
 
 st.divider()
 
