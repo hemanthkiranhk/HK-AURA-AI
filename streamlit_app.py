@@ -1713,28 +1713,68 @@ else:
             
 try:
 
-    with st.spinner(
-        "HK AURA AI is analysing and verifying video frames..."
-    ):
+    
+if st.button(
+    "Search Video Library",
+    type="primary",
+    use_container_width=True,
+    key="aura_semantic_run_v2"
+):
 
-        filtered_results = unified_visual_search(
-            query=semantic_query.strip(),
-            frames=st.session_state["semantic_frames"],
-            maximum_results=10,
-            minimum_similarity=0.20
+    if not semantic_query.strip():
+
+        st.warning(
+            "Enter a search description first."
         )
 
-        st.session_state["semantic_results"] = filtered_results
+    elif not st.session_state.get("semantic_frames"):
 
-        if filtered_results:
-            st.success(
-                f"HK AURA AI found {len(filtered_results)} "
-                "verified candidate frame(s)."
+        st.warning(
+            "Please analyse and upload videos first."
+        )
+
+    else:
+
+        st.session_state["semantic_search_results"] = []
+        st.session_state["semantic_search_error"] = None
+
+        try:
+
+            with st.spinner(
+                "HK AURA AI is analysing and verifying video frames..."
+            ):
+
+                filtered_results = unified_visual_search(
+                    query=semantic_query.strip(),
+                    frames=st.session_state["semantic_frames"],
+                    maximum_results=10,
+                    minimum_similarity=0.20
+                )
+
+                st.session_state["semantic_results"] = filtered_results
+                st.session_state["semantic_search_results"] = filtered_results
+
+                if filtered_results:
+
+                    st.success(
+                        f"HK AURA AI found {len(filtered_results)} "
+                        "candidate frame(s)."
+                    )
+
+                else:
+
+                    st.info(
+                        "No frames passed the current verification checks."
+                    )
+
+        except Exception as error:
+
+            st.session_state["semantic_search_error"] = str(error)
+
+            st.error(
+                f"HK AURA AI search error: {error}"
             )
-        else:
-            st.info(
-                "No frames passed the current verification checks."
-            )
+            
 
 except Exception as error:
 
