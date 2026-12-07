@@ -35,8 +35,8 @@ from ui_components import (
     render_image_caption
 )
 
-from aura_fx import apply_aura_fx, 
-render_aura_scanner
+from aura_fx import apply_aura_fx, render_aura_scanner
+
 
 # ==================================================
 # 1. PAGE CONFIGURATION
@@ -51,6 +51,7 @@ st.set_page_config(
 
 apply_theme()
 apply_aura_fx()
+
 
 # ==================================================
 # 2. AI MODULES
@@ -72,6 +73,7 @@ except Exception as error:
     SEMANTIC_AVAILABLE = False
     SEMANTIC_ERROR = str(error)
 
+
 # ==================================================
 # 3. CONSTANTS
 # ==================================================
@@ -83,6 +85,7 @@ DESCRIPTION = (
     "AI-powered visual analysis and "
     "video information retrieval."
 )
+
 
 # ==================================================
 # 4. FRAME ANNOTATION
@@ -220,13 +223,8 @@ def create_pdf(data, summary):
 
     elements = []
 
-    elements.append(
-        Paragraph(APP_NAME, title_style)
-    )
-
-    elements.append(
-        Paragraph(TAGLINE, tagline_style)
-    )
+    elements.append(Paragraph(APP_NAME, title_style))
+    elements.append(Paragraph(TAGLINE, tagline_style))
 
     elements.append(
         Paragraph(
@@ -245,28 +243,12 @@ def create_pdf(data, summary):
     )
 
     total_records = len(data)
-
-    total_videos = (
-        data["Video"].nunique()
-        if not data.empty else 0
-    )
-
-    total_categories = (
-        data["Object"].nunique()
-        if not data.empty else 0
-    )
+    total_videos = data["Video"].nunique() if not data.empty else 0
+    total_categories = data["Object"].nunique() if not data.empty else 0
 
     overview = [
-        [
-            "Total Observations",
-            "Videos Analysed",
-            "Object Categories"
-        ],
-        [
-            str(total_records),
-            str(total_videos),
-            str(total_categories)
-        ]
+        ["Total Observations", "Videos Analysed", "Object Categories"],
+        [str(total_records), str(total_videos), str(total_categories)]
     ]
 
     overview_table = Table(
@@ -275,11 +257,9 @@ def create_pdf(data, summary):
     )
 
     overview_table.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, 0),
-         colors.HexColor("#17365D")),
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#17365D")),
         ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
-        ("BACKGROUND", (0, 1), (-1, 1),
-         colors.HexColor("#EAF0F7")),
+        ("BACKGROUND", (0, 1), (-1, 1), colors.HexColor("#EAF0F7")),
         ("GRID", (0, 0), (-1, -1), 0.5, colors.grey),
         ("ALIGN", (0, 0), (-1, -1), "CENTER"),
         ("FONTSIZE", (0, 0), (-1, -1), 10),
@@ -290,10 +270,7 @@ def create_pdf(data, summary):
     elements.append(Spacer(1, 18))
 
     elements.append(
-        Paragraph(
-            "1. Object Frequency Summary",
-            section_style
-        )
+        Paragraph("1. Object Frequency Summary", section_style)
     )
 
     summary_data = [[
@@ -303,10 +280,7 @@ def create_pdf(data, summary):
 
     for _, row in summary.iterrows():
         summary_data.append([
-            Paragraph(
-                html.escape(str(row["Object"])),
-                cell_style
-            ),
+            Paragraph(html.escape(str(row["Object"])), cell_style),
             str(row["Observations"])
         ])
 
@@ -317,10 +291,8 @@ def create_pdf(data, summary):
     )
 
     summary_table.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, 0),
-         colors.HexColor("#17365D")),
-        ("GRID", (0, 0), (-1, -1), 0.5,
-         colors.HexColor("#B7C5D6")),
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#17365D")),
+        ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#B7C5D6")),
         ("ALIGN", (1, 1), (1, -1), "CENTER"),
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
         ("ROWBACKGROUNDS", (0, 1), (-1, -1),
@@ -332,10 +304,7 @@ def create_pdf(data, summary):
     elements.append(Spacer(1, 20))
 
     elements.append(
-        Paragraph(
-            "2. Detection Records",
-            section_style
-        )
+        Paragraph("2. Detection Records", section_style)
     )
 
     records = [[
@@ -348,16 +317,10 @@ def create_pdf(data, summary):
 
     for _, row in data.iterrows():
         records.append([
-            Paragraph(
-                html.escape(str(row["Video"])),
-                cell_style
-            ),
+            Paragraph(html.escape(str(row["Video"])), cell_style),
             str(row["Timestamp"]),
             str(row["Frame"]),
-            Paragraph(
-                html.escape(str(row["Object"])),
-                cell_style
-            ),
+            Paragraph(html.escape(str(row["Object"])), cell_style),
             f'{float(row["Confidence"]):.3f}'
         ])
 
@@ -368,10 +331,8 @@ def create_pdf(data, summary):
     )
 
     records_table.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, 0),
-         colors.HexColor("#17365D")),
-        ("GRID", (0, 0), (-1, -1), 0.4,
-         colors.HexColor("#B7C5D6")),
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#17365D")),
+        ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#B7C5D6")),
         ("ALIGN", (1, 1), (-1, -1), "CENTER"),
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
         ("ROWBACKGROUNDS", (0, 1), (-1, -1),
@@ -383,32 +344,24 @@ def create_pdf(data, summary):
 
     def add_footer(canvas, doc):
         canvas.saveState()
-
         page_width, _ = landscape(A4)
 
-        canvas.setStrokeColor(
-            colors.HexColor("#B7C5D6")
-        )
-
+        canvas.setStrokeColor(colors.HexColor("#B7C5D6"))
         canvas.line(
-            15 * mm,
-            12 * mm,
-            page_width - 15 * mm,
-            12 * mm
+            15 * mm, 12 * mm,
+            page_width - 15 * mm, 12 * mm
         )
 
         canvas.setFont("Helvetica", 8)
         canvas.setFillColor(colors.HexColor("#555555"))
 
         canvas.drawString(
-            15 * mm,
-            7 * mm,
+            15 * mm, 7 * mm,
             "HK AURA AI | One Vision. One Intelligence."
         )
 
         canvas.drawRightString(
-            page_width - 15 * mm,
-            7 * mm,
+            page_width - 15 * mm, 7 * mm,
             f"Page {doc.page}"
         )
 
@@ -421,7 +374,6 @@ def create_pdf(data, summary):
     )
 
     buffer.seek(0)
-
     return buffer.getvalue()
 
 
@@ -452,6 +404,7 @@ for key, value in DEFAULT_STATE.items():
 # ==================================================
 
 render_brand_header()
+render_aura_scanner()
 
 render_section_header(
     "Visual Search Dashboard",
@@ -472,7 +425,6 @@ with st.sidebar:
     st.divider()
 
     st.subheader("Platform")
-
     st.write("Visual Analysis Dashboard")
     st.write("Multi-video processing")
     st.write("AI object detection")
@@ -481,9 +433,7 @@ with st.sidebar:
     st.divider()
 
     st.caption("Prototype Version")
-    st.caption(
-        "Use footage you have permission to analyse."
-    )
+    st.caption("Use footage you have permission to analyse.")
 
 
 # ==================================================
@@ -496,42 +446,18 @@ render_section_header(
 )
 
 if not AI_AVAILABLE:
-    render_status(
-        "Object Detection",
-        "Unavailable",
-        "#ff5555"
-    )
-
-    st.error(
-        "AI detection module could not be loaded."
-    )
-
+    render_status("Object Detection", "Unavailable", "#ff5555")
+    st.error("AI detection module could not be loaded.")
     st.code(AI_ERROR or "Unknown import error")
     st.stop()
 
-render_status(
-    "Object Detection",
-    "Online",
-    "#35d9ff"
-)
+render_status("Object Detection", "Online", "#35d9ff")
 
 if SEMANTIC_AVAILABLE:
-    render_status(
-        "Semantic Search",
-        "Online",
-        "#35d9ff"
-    )
+    render_status("Semantic Search", "Online", "#35d9ff")
 else:
-    render_status(
-        "Semantic Search",
-        "Unavailable",
-        "#ffb347"
-    )
-
-    st.warning(
-        "Semantic search is currently unavailable."
-    )
-
+    render_status("Semantic Search", "Unavailable", "#ffb347")
+    st.warning("Semantic search is currently unavailable.")
     st.caption(str(SEMANTIC_ERROR))
 
 
@@ -549,9 +475,7 @@ uploaded_files = st.file_uploader(
 )
 
 if uploaded_files:
-    st.info(
-        f"{len(uploaded_files)} video(s) selected."
-    )
+    st.info(f"{len(uploaded_files)} video(s) selected.")
 
 
 # ==================================================
@@ -605,7 +529,6 @@ if uploaded_files:
 
         progress = st.progress(0.0)
         status = st.empty()
-
         completed_videos = 0
 
         for video_index, uploaded in enumerate(uploaded_files):
@@ -618,9 +541,7 @@ if uploaded_files:
             )
 
             try:
-                extension = os.path.splitext(
-                    uploaded.name
-                )[1].lower()
+                extension = os.path.splitext(uploaded.name)[1].lower()
 
                 if extension not in [".mp4", ".mov", ".avi"]:
                     extension = ".mp4"
@@ -629,37 +550,25 @@ if uploaded_files:
                     delete=False,
                     suffix=extension
                 ) as temp_file:
-                    temp_file.write(
-                        uploaded.getbuffer()
-                    )
+                    temp_file.write(uploaded.getbuffer())
                     temp_path = temp_file.name
 
                 video = cv2.VideoCapture(temp_path)
 
                 if not video.isOpened():
-                    st.warning(
-                        f"Could not open {uploaded.name}."
-                    )
+                    st.warning(f"Could not open {uploaded.name}.")
                     continue
 
-                total_frames = int(
-                    video.get(cv2.CAP_PROP_FRAME_COUNT)
-                )
-
+                total_frames = int(video.get(cv2.CAP_PROP_FRAME_COUNT))
                 fps = video.get(cv2.CAP_PROP_FPS)
 
                 if fps <= 0 or total_frames <= 0:
-                    st.warning(
-                        f"Invalid video information: {uploaded.name}"
-                    )
+                    st.warning(f"Invalid video information: {uploaded.name}")
                     continue
 
                 duration = total_frames / fps
 
-                interval = max(
-                    1,
-                    int(round(fps / sample_rate))
-                )
+                interval = max(1, int(round(fps / sample_rate)))
 
                 frame_numbers = list(
                     range(0, total_frames, interval)
@@ -677,21 +586,13 @@ if uploaded_files:
                     continue
 
                 for frame_index, frame_number in enumerate(frame_numbers):
-                    video.set(
-                        cv2.CAP_PROP_POS_FRAMES,
-                        frame_number
-                    )
-
+                    video.set(cv2.CAP_PROP_POS_FRAMES, frame_number)
                     success, frame = video.read()
 
                     if not success:
                         continue
 
-                    timestamp = round(
-                        frame_number / fps,
-                        2
-                    )
-
+                    timestamp = round(frame_number / fps, 2)
                     small_frame = resize_frame(frame)
 
                     semantic_frames.append({
@@ -700,16 +601,9 @@ if uploaded_files:
                         "image": small_frame.copy()
                     })
 
-                    detections = detect_objects(
-                        frame,
-                        confidence
-                    )
+                    detections = detect_objects(frame, confidence)
 
-                    annotated = annotate_frame(
-                        frame,
-                        detections
-                    )
-
+                    annotated = annotate_frame(frame, detections)
                     annotated = resize_frame(annotated)
 
                     frame_rgb = cv2.cvtColor(
@@ -756,20 +650,13 @@ if uploaded_files:
                         + (frame_index + 1) / total_sampled
                     ) / len(uploaded_files)
 
-                    progress.progress(
-                        min(overall_progress, 1.0)
-                    )
+                    progress.progress(min(overall_progress, 1.0))
 
                 completed_videos += 1
-
-                st.success(
-                    f"Completed: {uploaded.name}"
-                )
+                st.success(f"Completed: {uploaded.name}")
 
             except Exception as error:
-                st.error(
-                    f"Error processing {uploaded.name}: {error}"
-                )
+                st.error(f"Error processing {uploaded.name}: {error}")
 
             finally:
                 if video is not None:
@@ -792,10 +679,7 @@ if uploaded_files:
         }
 
         progress.progress(1.0)
-
-        status.success(
-            "Video analysis process completed."
-        )
+        status.success("Video analysis process completed.")
 
         st.success(
             f"Successfully sampled {len(semantic_frames)} frames."
@@ -809,8 +693,10 @@ if uploaded_files:
             st.warning(
                 "No objects were detected. "
                 "You can still try semantic search on sampled frames."
-)
-        # ==================================================
+            )
+
+
+# ==================================================
 # 13. OBJECT SEARCH AND DASHBOARD
 # ==================================================
 
@@ -842,25 +728,12 @@ if st.session_state["aura_rows"]:
     )
 
     render_metric_cards([
-        (
-            "Total Observations",
-            len(results_df),
-            "Detected object records"
-        ),
-        (
-            "Videos Analysed",
-            results_df["Video"].nunique(),
-            "Uploaded video files"
-        ),
-        (
-            "Object Categories",
-            results_df["Object"].nunique(),
-            "Unique detected classes"
-        )
+        ("Total Observations", len(results_df), "Detected object records"),
+        ("Videos Analysed", results_df["Video"].nunique(), "Uploaded video files"),
+        ("Object Categories", results_df["Object"].nunique(), "Unique detected classes")
     ])
 
     st.divider()
-
     st.subheader("Object Search")
 
     search = st.text_input(
@@ -919,7 +792,6 @@ if st.session_state["aura_rows"]:
     # OBJECT FREQUENCY
 
     st.divider()
-
     st.subheader("Object Frequency Analysis")
 
     if not filtered.empty:
@@ -927,10 +799,7 @@ if st.session_state["aura_rows"]:
             filtered.groupby("Object")
             .size()
             .reset_index(name="Observations")
-            .sort_values(
-                "Observations",
-                ascending=False
-            )
+            .sort_values("Observations", ascending=False)
         )
 
         st.bar_chart(
@@ -944,7 +813,6 @@ if st.session_state["aura_rows"]:
     # CONFIDENCE ANALYSIS
 
     st.divider()
-
     st.subheader("Detection Confidence Analysis")
 
     if not filtered.empty:
@@ -952,10 +820,7 @@ if st.session_state["aura_rows"]:
             filtered.groupby("Object")["Confidence"]
             .mean()
             .reset_index()
-            .sort_values(
-                "Confidence",
-                ascending=False
-            )
+            .sort_values("Confidence", ascending=False)
         )
 
         st.bar_chart(
@@ -969,7 +834,6 @@ if st.session_state["aura_rows"]:
     # VIDEO SUMMARY
 
     st.divider()
-
     st.subheader("Video-wise Analysis")
 
     if not filtered.empty:
@@ -989,23 +853,17 @@ if st.session_state["aura_rows"]:
             hide_index=True
         )
     else:
-        st.info(
-            "No video summary available."
-        )
+        st.info("No video summary available.")
 
     # DETECTION FRAME GALLERY
 
     st.divider()
-
     st.subheader("Detection Frame Gallery")
 
     gallery = st.session_state["aura_frames"]
 
     if gallery:
-        gallery_count = min(
-            len(gallery),
-            12
-        )
+        gallery_count = min(len(gallery), 12)
 
         st.caption(
             f"Showing up to {gallery_count} detection frames."
@@ -1064,10 +922,7 @@ if st.session_state["aura_rows"]:
             filtered.groupby("Object")
             .size()
             .reset_index(name="Observations")
-            .sort_values(
-                "Observations",
-                ascending=False
-            )
+            .sort_values("Observations", ascending=False)
         )
 
         try:
@@ -1110,13 +965,11 @@ if not SEMANTIC_AVAILABLE:
         "Semantic search module is unavailable."
     )
 
-    st.caption(
-        str(SEMANTIC_ERROR)
-    )
+    st.caption(str(SEMANTIC_ERROR))
 
 elif not st.session_state["semantic_frames"]:
     st.info(
-    "Upload and analyse videos first to enable semantic search."
+        "Upload and analyse videos first to enable semantic search."
     )
 
 else:
@@ -1192,8 +1045,6 @@ else:
                     f"Semantic search failed: {error}"
                 )
 
-    # STRICT MATCH FILTER
-
     results = st.session_state.get(
         "semantic_results",
         []
@@ -1215,7 +1066,6 @@ else:
         ]
 
         st.divider()
-
         st.subheader("Visual Search Results Gallery")
 
         if st.session_state.get("semantic_last_query"):
@@ -1259,7 +1109,7 @@ else:
 
                 with st.container(border=True):
                     if rank == 1:
-                        st.subheader("🏆 BEST RANKED MATCH")
+                        st.subheader("BEST RANKED MATCH")
                     else:
                         st.subheader(f"Match #{rank}")
 
@@ -1430,4 +1280,5 @@ st.caption(
 st.caption(
     "Session time: "
     + datetime.now().strftime("%d %b %Y, %I:%M %p")
-                               )
+    )
+            
