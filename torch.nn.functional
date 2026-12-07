@@ -1,0 +1,101 @@
+
+# ==================================================
+# HK AURA AI — VISUAL VERIFICATION
+# ==================================================
+
+import torch
+import torch.nn.functional as F
+
+from semantic_search import (
+    load_clip_model,
+    convert_frame
+)
+
+
+def compare_visual_descriptions(
+    image,
+    positive_description,
+    negative_description
+):
+
+    if image is None:
+        return {
+            "candidate": False,
+            "reason": "Image unavailable"
+        }
+
+    if not positive_description or not negative_description:
+        return {
+            "candidate": False,
+            "reason": "Descriptions are required"
+        }
+
+    try:
+
+        model, processor = load_clip_model()
+
+        pil_image = convert_frame(image)
+
+        inputs = processor(
+            text=[
+                positive_description,
+                negative_description
+            ],
+            images=pil_image,
+            return_tensors="pt",
+            padding=True
+        )
+
+        device = next(model.parameters()).device
+
+        inputs = {
+            key: value.to(device)
+            for key, value in inputs.items()
+        }
+
+        with torch.no_grad():
+
+            image_features = model.get_image_features(
+                pixel_values=inputs["pixel_values"]
+            )
+
+            text_features = model.get_text_features(
+                input_ids=inputs["input_ids"],
+                attention_mask=inputs["attention_mask"]
+            )
+
+            image_features = F.normalize(
+                image_features,
+                dim=-1
+            )
+
+            text_features = F.normalize(
+                text_features,
+                dim=-1
+            )
+
+            similarities = (
+                image_features @ text_features.T
+            )[0]
+
+        positive_score = float(
+            similarities[0].item()
+        )
+
+        negative_score = float(
+            similarities[1].item()
+        )
+
+        return {
+            "candidate": positive_score > negative_score,
+            "positive_score": round(positive_score, 4),
+            "negative_score": round(negative_score, 4),
+            "reason": "Similarity comparison only; not verified"
+        }
+
+    except Exception as error:
+
+        return {
+            "candidate": False,
+            "reason": str(error)
+        }
