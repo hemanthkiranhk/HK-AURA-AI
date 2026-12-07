@@ -81,9 +81,9 @@ except Exception as error:
 
 
 
+
 try:
     from search_engine import unified_visual_search
-
     from semantic_search import (
         search_video_frames,
         get_required_object_groups
@@ -95,7 +95,8 @@ try:
 except Exception as error:
     SEMANTIC_AVAILABLE = False
     SEMANTIC_ERROR = str(error)
-        st.error(f"Semantic module import failed: {SEMANTIC_ERROR}")
+    print("AURA SEMANTIC IMPORT ERROR:", SEMANTIC_ERROR)
+    
     
 
 # ==================================================
