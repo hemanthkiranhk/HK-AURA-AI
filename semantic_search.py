@@ -170,7 +170,7 @@ def verify_frame_objects(image, required_groups):
     )
 
     detected = {
-        item.get("object", "").lower()
+        str(item.get("object", "")).lower()
         for item in detections
     }
 
@@ -186,7 +186,8 @@ def verify_frame_objects(image, required_groups):
         matched_objects.extend(sorted(matches))
 
     return True, sorted(set(matched_objects))
-    
+
+
 def build_search_prompts(query):
 
     query = query.strip()
@@ -198,14 +199,13 @@ def build_search_prompts(query):
         f"A clear scene of {query}."
     ]
 
-    # Remove duplicate prompts.
     return list(dict.fromkeys(prompts))
 
 
 def search_video_frames(
     query: str,
     frames: List[Dict[str, Any]],
-    top_k: int = 5
+    top_k: int = 50
 ):
 
     if not isinstance(query, str) or not query.strip():
@@ -284,7 +284,6 @@ def search_video_frames(
             text_inputs
         ).cpu()
 
-        # Average prompt embeddings for a more stable query representation.
         text_embedding = F.normalize(
             text_features.mean(dim=0, keepdim=True),
             p=2,
@@ -300,16 +299,19 @@ def search_video_frames(
 
     required_groups = get_required_object_groups(query)
 
+    ranked_indices = np.argsort(scores)[::-1][:top_k]
+
     results = []
     verification_errors = 0
 
-    for index, score in enumerate(scores):
+    for index in ranked_indices:
 
-        item = valid_frames[index]
-        image = pil_images[index]
+        item = valid_frames[int(index)]
+        image = pil_images[int(index)]
 
         matched_objects = []
         verification_status = "Semantic match only"
+        verification_error = None
 
         if required_groups:
 
@@ -320,23 +322,25 @@ def search_video_frames(
                     required_groups
                 )
 
-                if not verified:
-                    continue
-
-                verification_status = "Required objects detected"
+                if verified:
+                    verification_status = "Required objects detected"
+                else:
+                    verification_status = "Object verification not confirmed"
 
             except Exception as error:
 
                 verification_errors += 1
+
+                verification_status = "Verification unavailable"
+                verification_error = str(error)
 
                 print(
                     "HK AURA verification error:",
                     error
                 )
 
-                continue
-
         results.append({
+
             "video": item.get(
                 "video",
                 "Unknown video"
@@ -348,7 +352,7 @@ def search_video_frames(
             ),
 
             "similarity": round(
-                float(score),
+                float(scores[int(index)]),
                 4
             ),
 
@@ -356,13 +360,17 @@ def search_video_frames(
 
             "verified_objects": matched_objects,
 
-            "verification_status": verification_status
+            "verification_status": verification_status,
+
+            "verification_error": verification_error
+
         })
 
     if verification_errors:
         st.warning(
-            f"{verification_errors} frames could not be verified "
-            "and were excluded."
+            f"Object verification was unavailable for "
+            f"{verification_errors} candidate frame(s). "
+            "These frames remain visible as possible matches."
         )
 
     results.sort(
@@ -370,4 +378,5 @@ def search_video_frames(
         reverse=True
     )
 
-    return results[:top_k]
+    return results
+        
