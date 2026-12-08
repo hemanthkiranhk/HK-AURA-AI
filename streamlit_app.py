@@ -2051,61 +2051,62 @@ if gallery_frames:
 
 else:
 
-    st.info("No frames match the selected gallery filters.")
-        # ----------------------------------------------------
-        # CSV EXPORT
-        # ----------------------------------------------------
+        st.info("No frames match the selected gallery filters.")
 
-        st.divider()
+    # ----------------------------------------------------
+    # CSV EXPORT
+    # ----------------------------------------------------
 
-        st.subheader("📁 Export Analysis")
+    st.divider()
 
-        csv_data = filtered_df.to_csv(
-            index=False
-        ).encode("utf-8")
+    st.subheader("📁 Export Analysis")
 
-        export_col1, export_col2 = st.columns(2)
+    csv_data = filtered_df.to_csv(
+        index=False
+    ).encode("utf-8")
 
-        with export_col1:
+    export_col1, export_col2 = st.columns(2)
 
-            st.download_button(
-                label="⬇️ Download Detection CSV",
-                data=csv_data,
-                file_name="hk_aura_detection_report.csv",
-                mime="text/csv",
-                use_container_width=True,
-                key="aura_detection_csv"
-            )
+    with export_col1:
 
-        with export_col2:
-
-            report_summary = (
-                filtered_df["Object"]
-                .value_counts()
-                .rename_axis("Object")
-                .reset_index(name="Observations")
-            )
-
-            pdf_data = create_pdf(
-                filtered_df,
-                report_summary
-            )
-
-            st.download_button(
-                label="⬇️ Download PDF Report",
-                data=pdf_data,
-                file_name="hk_aura_analysis_report.pdf",
-                mime="application/pdf",
-                use_container_width=True,
-                key="aura_detection_pdf"
-            )
-
-    else:
-
-        st.warning(
-            "Detection records have an unexpected data structure. "
-            "Check the object detection module output."
+        st.download_button(
+            label="⬇️ Download Detection CSV",
+            data=csv_data,
+            file_name="hk_aura_detection_report.csv",
+            mime="text/csv",
+            use_container_width=True,
+            key="aura_detection_csv"
         )
+
+    with export_col2:
+
+        report_summary = (
+            filtered_df["Object"]
+            .value_counts()
+            .rename_axis("Object")
+            .reset_index(name="Observations")
+        )
+
+        pdf_data = create_pdf(
+            filtered_df,
+            report_summary
+        )
+
+        st.download_button(
+            label="⬇️ Download PDF Report",
+            data=pdf_data,
+            file_name="hk_aura_analysis_report.pdf",
+            mime="application/pdf",
+            use_container_width=True,
+            key="aura_detection_pdf"
+        )
+
+else:
+
+    st.warning(
+        "Detection records have an unexpected data structure. "
+        "Check the object detection module output."
+)
 
 else:
 
