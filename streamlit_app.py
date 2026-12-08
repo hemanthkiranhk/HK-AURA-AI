@@ -95,7 +95,7 @@ except Exception as error:
     SEMANTIC_ERROR = repr(error)
 
 
-st.error(f"Import error: {SEMANTIC_ERROR}")
+
 
     
 
