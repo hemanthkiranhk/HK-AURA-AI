@@ -5,21 +5,44 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#07111f">
+  <meta name="description" content="HK AURA AI - One Vision. One Intelligence.">
   <title>HK AURA AI</title>
   <link rel="manifest" href="./manifest.json">
-<meta name="theme-color" content="#07111f">
+
   <style>
-    * { box-sizing: border-box; }
+    * {
+      box-sizing: border-box;
+    }
+
     body {
       margin: 0;
       padding: 22px;
+      min-height: 100vh;
       background: #07111f;
       color: #eaf6ff;
       font-family: Arial, sans-serif;
     }
-    header { text-align: center; margin: 28px 0; }
-    h1 { color: #40d9ff; letter-spacing: 2px; }
-    .tagline { color: #9bb5c9; }
+
+    header {
+      text-align: center;
+      margin: 35px 0;
+    }
+
+    h1 {
+      color: #40d9ff;
+      letter-spacing: 3px;
+      font-size: 30px;
+    }
+
+    .tagline {
+      color: #9bb5c9;
+    }
+
+    .status-indicator {
+      color: #50e3a4;
+      font-size: 13px;
+    }
+
     .card {
       background: #101f32;
       border: 1px solid #25415b;
@@ -27,6 +50,7 @@
       padding: 20px;
       margin: 18px 0;
     }
+
     input, button {
       width: 100%;
       padding: 14px;
@@ -34,67 +58,113 @@
       border-radius: 10px;
       font-size: 16px;
     }
+
     input {
       background: #07111f;
       color: white;
       border: 1px solid #34516c;
     }
+
     button {
       background: #25c9ef;
       color: #06121e;
       font-weight: bold;
       border: none;
+      cursor: pointer;
     }
-    #status { color: #a9c4d8; }
+
+    button:active {
+      opacity: 0.8;
+    }
+
+    #status {
+      color: #a9c4d8;
+      line-height: 1.5;
+    }
+
+    footer {
+      text-align: center;
+      color: #668096;
+      font-size: 12px;
+      margin-top: 40px;
+    }
   </style>
 </head>
-  <script>
-if ("serviceWorker" in navigator) {
-  window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./service-worker.js")
-      .then(() => console.log("HK AURA AI ready"))
-      .catch(error => console.error(error));
-  });
-}
-  </script>
+
 <body>
+
   <header>
     <h1>HK AURA AI</h1>
     <p class="tagline">One Vision. One Intelligence.</p>
+    <p class="status-indicator">● PLATFORM INTERFACE READY</p>
   </header>
 
   <section class="card">
     <h3>Visual Intelligence</h3>
     <p>Select a video or image to begin.</p>
-    <input type="file" id="media" accept="image/*,video/*">
+    <input
+      type="file"
+      id="media"
+      accept="image/*,video/*"
+    >
+    <p id="fileInfo"></p>
   </section>
 
   <section class="card">
     <h3>Ask AURA</h3>
-    <input id="query" type="text"
-      placeholder="Search: person carrying a bag...">
+    <input
+      id="query"
+      type="text"
+      placeholder="Search: person carrying a bag..."
+    >
     <button onclick="analyse()">Analyse with AURA</button>
-    <p id="status">AURA system ready.</p>
+    <p id="status">AURA system ready. AI backend connection pending.</p>
   </section>
 
+  <footer>
+    HK AURA AI © 2026<br>
+    One Vision. One Intelligence.
+  </footer>
+
   <script>
+    const mediaInput = document.getElementById("media");
+    const fileInfo = document.getElementById("fileInfo");
+    const status = document.getElementById("status");
+
+    mediaInput.addEventListener("change", () => {
+      const file = mediaInput.files[0];
+
+      fileInfo.textContent = file
+        ? "Selected: " + file.name
+        : "";
+    });
+
     function analyse() {
-      const file = document.getElementById("media").files[0];
+      const file = mediaInput.files[0];
       const query = document.getElementById("query").value.trim();
-      const status = document.getElementById("status");
 
       if (!file) {
         status.textContent = "Please select an image or video.";
         return;
       }
+
       if (!query) {
         status.textContent = "Please enter a search query.";
         return;
       }
 
       status.textContent =
-        "Media selected. AI backend connection is the next step.";
+        "Media selected successfully. AI backend connection is the next development stage.";
+    }
+
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("./service-worker.js")
+          .then(() => console.log("HK AURA AI service worker ready"))
+          .catch(error => console.error("Service worker error:", error));
+      });
     }
   </script>
+
 </body>
 </html>
