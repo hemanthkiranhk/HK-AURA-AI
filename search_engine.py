@@ -3,7 +3,9 @@
 # HK AURA AI — UNIFIED VISUAL SEARCH ENGINE
 # VERSION 3.0
 # ============================================================
-
+import numpy as np
+from PIL import Image
+from object_detection import detect_objects
 from typing import Any, Dict, List
 
 from semantic_search import search_video_frames
@@ -88,51 +90,64 @@ def verify_objects(image, requested_objects):
             "verified": True,
             "detected": [],
             "missing": [],
-            "reason": "No specific object verification requested"
+            "reason": "No object filter requested"
         }
 
-    analysis = analyze_image(image)
+    # Convert image to OpenCV BGR format.
+    if isinstance(image, Image.Image):
+        image = np.array(image.convert("RGB"))[:, :, ::-1].copy()
 
-    evidence = evaluate_object_evidence(
-        analysis,
-        requested_objects
-    )
-
-    if not isinstance(evidence, dict):
+    if not isinstance(image, np.ndarray):
         return {
             "verified": False,
             "detected": [],
             "missing": requested_objects,
-            "reason": "Object evidence unavailable"
+            "reason": "Unsupported image format"
         }
 
-    detected = evidence.get(
-        "detected_objects",
-        evidence.get("detected", [])
-    )
+    detections = detect_objects(image, confidence=0.25)
 
-    if not isinstance(detected, list):
-        detected = []
+    detected = {
+        str(item.get("object", item.get("label", ""))).lower()
+        for item in detections
+    }
 
-    detected = [
-        str(item).lower()
-        for item in detected
-    ]
+    aliases = {
+        "people": {"person"},
+        "human": {"person"},
+        "man": {"person"},
+        "woman": {"person"},
+        "girl": {"person"},
+        "boy": {"person"},
+        "bag": {"handbag", "backpack", "suitcase"},
+        "vehicle": {"car", "bus", "truck", "motorcycle", "bicycle"}
+    }
 
-    missing = [
-        item for item in requested_objects
-        if str(item).lower() not in detected
-    ]
+    missing = []
+
+    for requested in requested_objects:
+
+        requested = str(requested).lower().strip()
+
+        accepted_labels = aliases.get(
+            requested,
+            {requested}
+        )
+
+        if not detected.intersection(accepted_labels):
+            missing.append(requested)
 
     return {
         "verified": len(missing) == 0,
-        "detected": detected,
+        "detected": sorted(detected),
         "missing": missing,
-        "reason": evidence.get(
-            "reason",
-            "Object verification completed"
+        "reason": (
+            "Requested objects detected"
+            if not missing
+            else "Some requested objects were not detected"
         )
     }
+    
 
 
 # ============================================================
