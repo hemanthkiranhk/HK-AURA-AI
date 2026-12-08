@@ -19,6 +19,7 @@ from object_detection import detect_objects
 # Maps natural-language terms to detectable object classes.
 # ============================================================
 
+
 AURA_OBJECT_TERMS = {
     "person": [
         "person", "people", "human", "man", "woman",
@@ -35,6 +36,7 @@ AURA_OBJECT_TERMS = {
     "backpack": ["backpack", "rucksack"],
     "handbag": ["handbag", "purse"],
     "suitcase": ["suitcase", "luggage"],
+    "bag": ["bag", "bags"],
     "bottle": ["bottle", "water bottle"],
     "chair": ["chair", "seat"],
     "laptop": ["laptop", "computer"],
@@ -58,9 +60,9 @@ AURA_OBJECT_TERMS = {
     "banana": ["banana"],
     "apple": ["apple"],
     "sandwich": ["sandwich"],
-    "pizza": ["pizza"],
-    "bicycle": ["bicycle", "bike", "cycle"]
+    "pizza": ["pizza"]
 }
+
 
 
 # ============================================================
