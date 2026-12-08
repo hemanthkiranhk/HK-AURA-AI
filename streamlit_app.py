@@ -2017,10 +2017,10 @@ if aura_rows:
             image = frame_record.get("image")
 
 if image is None:
-    image = frame_record.get("frame")
+    image = frame_record.get("image")
 
-            if image is None:
-                continue
+if image is None:
+    image = frame_record.get("frame")
 
             gallery_frames.append(
                 (frame_record, image)
