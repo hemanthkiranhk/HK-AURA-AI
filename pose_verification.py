@@ -1,15 +1,15 @@
 
 # ============================================================
 # HK HYPERTECH — AURA AI
-# ADVANCED HUMAN POSE & TEMPORAL MOVEMENT ENGINE
-# VERSION 7.0
+# ADVANCED HUMAN POSE & TEMPORAL INTELLIGENCE ENGINE
+# VERSION 8.0
 # ONE VISION. ONE INTELLIGENCE.
 # ============================================================
 
 from __future__ import annotations
 
 import logging
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import cv2
 import numpy as np
@@ -19,7 +19,7 @@ from PIL import Image
 
 
 ENGINE_NAME = "AURA Human Pose & Temporal Intelligence"
-ENGINE_VERSION = "7.0"
+ENGINE_VERSION = "8.0"
 
 MODEL_COMPLEXITY = 1
 MIN_DETECTION_CONFIDENCE = 0.60
@@ -28,7 +28,7 @@ MIN_LANDMARK_VISIBILITY = 0.55
 
 LOGGER = logging.getLogger("AURA.PoseVerification")
 
-# Landmark indices are MediaPipe Pose indices.
+
 LANDMARK_NAMES = {
     0: "nose",
     11: "left_shoulder",
@@ -51,19 +51,19 @@ LANDMARK_NAMES = {
 
 
 # ============================================================
-# IMAGE PREPARATION
+# IMAGE NORMALIZATION
 # ============================================================
 
 def prepare_pose_image(image: Any) -> Optional[np.ndarray]:
-    """Convert supported images into contiguous BGR uint8 arrays."""
+    """Return a contiguous BGR uint8 image."""
 
     if image is None:
         return None
 
     try:
         if isinstance(image, Image.Image):
-            image = np.asarray(image.convert("RGB"))
-            image = cv2.cvtColor(image, cv2.COLOR_RGB2BGR)
+            rgb = np.asarray(image.convert("RGB"))
+            image = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
 
         if not isinstance(image, np.ndarray) or image.size == 0:
             return None
@@ -72,23 +72,27 @@ def prepare_pose_image(image: Any) -> Optional[np.ndarray]:
             image = cv2.cvtColor(image, cv2.COLOR_GRAY2BGR)
 
         elif image.ndim == 3:
-            if image.shape[2] == 1:
+            channels = image.shape[2]
+
+            if channels == 1:
                 image = cv2.cvtColor(
                     image[:, :, 0],
                     cv2.COLOR_GRAY2BGR
                 )
-            elif image.shape[2] == 4:
+            elif channels == 4:
                 image = cv2.cvtColor(
                     image,
                     cv2.COLOR_BGRA2BGR
                 )
-            elif image.shape[2] != 3:
+            elif channels != 3:
                 return None
         else:
             return None
 
         if image.dtype != np.uint8:
+
             if np.issubdtype(image.dtype, np.floating):
+
                 finite = image[np.isfinite(image)]
 
                 if finite.size == 0:
@@ -108,107 +112,85 @@ def prepare_pose_image(image: Any) -> Optional[np.ndarray]:
                 image, 0, 255
             ).astype(np.uint8)
 
-        if image.shape[0] == 0 or image.shape[1] == 0:
+        if image.shape[0] < 2 or image.shape[1] < 2:
             return None
 
         return np.ascontiguousarray(image)
 
     except Exception:
-        LOGGER.exception("Image preparation failed.")
+        LOGGER.exception("Image normalization failed.")
         return None
 
 
 # ============================================================
-# GEOMETRY
+# GEOMETRY UTILITIES
 # ============================================================
-
-def calculate_angle(
-    first: Any,
-    middle: Any,
-    last: Any
-) -> Optional[float]:
-    """Calculate angle at the middle landmark."""
-
-    try:
-        a = np.array(
-            [first.x, first.y],
-            dtype=np.float64
-        )
-        b = np.array(
-            [middle.x, middle.y],
-            dtype=np.float64
-        )
-        c = np.array(
-            [last.x, last.y],
-            dtype=np.float64
-        )
-
-        vector_1 = a - b
-        vector_2 = c - b
-
-        norm_1 = np.linalg.norm(vector_1)
-        norm_2 = np.linalg.norm(vector_2)
-
-        if norm_1 < 1e-8 or norm_2 < 1e-8:
-            return None
-
-        cosine = np.dot(
-            vector_1, vector_2
-        ) / (norm_1 * norm_2)
-
-        cosine = np.clip(cosine, -1.0, 1.0)
-
-        angle = float(
-            np.degrees(np.arccos(cosine))
-        )
-
-        return angle if np.isfinite(angle) else None
-
-    except Exception:
-        return None
-
-
-def calculate_visibility(landmarks: list) -> float:
-
-    if not landmarks:
-        return 0.0
-
-    try:
-        values = [
-            float(point.visibility)
-            for point in landmarks
-        ]
-
-        if not all(np.isfinite(value) for value in values):
-            return 0.0
-
-        return float(
-            np.clip(min(values), 0.0, 1.0)
-        )
-
-    except Exception:
-        return 0.0
-
-
-def point_distance(first, second) -> float:
-
-    return float(
-        np.linalg.norm(
-            np.array(first, dtype=float)
-            - np.array(second, dtype=float)
-        )
-    )
-
 
 def safe_mean(values) -> Optional[float]:
 
-    valid = [
-        float(value)
-        for value in values
-        if value is not None and np.isfinite(value)
-    ]
+    valid = []
+
+    for value in values:
+        try:
+            number = float(value)
+
+            if np.isfinite(number):
+                valid.append(number)
+        except (TypeError, ValueError):
+            continue
 
     return float(np.mean(valid)) if valid else None
+
+
+def calculate_angle(first, middle, last) -> Optional[float]:
+    """Calculate the angle formed by three 2D points."""
+
+    try:
+        a = np.asarray(first, dtype=np.float64)
+        b = np.asarray(middle, dtype=np.float64)
+        c = np.asarray(last, dtype=np.float64)
+
+        if a.shape != (2,) or b.shape != (2,) or c.shape != (2,):
+            return None
+
+        vector_a = a - b
+        vector_c = c - b
+
+        norm_a = np.linalg.norm(vector_a)
+        norm_c = np.linalg.norm(vector_c)
+
+        if norm_a < 1e-8 or norm_c < 1e-8:
+            return None
+
+        cosine = np.dot(vector_a, vector_c) / (
+            norm_a * norm_c
+        )
+
+        angle = np.degrees(
+            np.arccos(np.clip(cosine, -1.0, 1.0))
+        )
+
+        return float(angle) if np.isfinite(angle) else None
+
+    except Exception:
+        return None
+
+
+def point_distance(first, second) -> Optional[float]:
+
+    try:
+        a = np.asarray(first, dtype=np.float64)
+        b = np.asarray(second, dtype=np.float64)
+
+        if a.shape != b.shape:
+            return None
+
+        result = float(np.linalg.norm(a - b))
+
+        return result if np.isfinite(result) else None
+
+    except Exception:
+        return None
 
 
 # ============================================================
@@ -217,10 +199,10 @@ def safe_mean(values) -> Optional[float]:
 
 class PoseVerifier:
     """
-    Single-frame pose and posture analysis.
+    Single-frame human pose estimation.
 
-    Temporal activities are handled separately by
-    analyze_sequence() and PoseSequenceAnalyzer.
+    Posture labels are geometric estimates, not identity
+    recognition or definitive activity verification.
     """
 
     def __init__(
@@ -231,31 +213,22 @@ class PoseVerifier:
     ):
 
         model_complexity = int(model_complexity)
-        min_detection_confidence = float(
-            min_detection_confidence
-        )
-        min_tracking_confidence = float(
-            min_tracking_confidence
-        )
+        min_detection_confidence = float(min_detection_confidence)
+        min_tracking_confidence = float(min_tracking_confidence)
 
         if model_complexity not in (0, 1, 2):
-            raise ValueError(
-                "Model complexity must be 0, 1 or 2."
-            )
+            raise ValueError("Model complexity must be 0, 1 or 2.")
 
         if not (
             0 <= min_detection_confidence <= 1
             and 0 <= min_tracking_confidence <= 1
         ):
-            raise ValueError(
-                "Confidence values must be between 0 and 1."
-            )
+            raise ValueError("Confidence values must be between 0 and 1.")
 
-        self.mp_pose = mp.solutions.pose
         self.pose = None
         self.closed = False
 
-        self.pose = self.mp_pose.Pose(
+        self.pose = mp.solutions.pose.Pose(
             static_image_mode=True,
             model_complexity=model_complexity,
             enable_segmentation=False,
@@ -276,9 +249,6 @@ class PoseVerifier:
             **extra
         }
 
-    def prepare_image(self, image):
-        return prepare_pose_image(image)
-
     # --------------------------------------------------------
     # LANDMARK EXTRACTION
     # --------------------------------------------------------
@@ -286,16 +256,17 @@ class PoseVerifier:
     def extract_landmarks(self, image):
 
         if self.closed or self.pose is None:
-            return None, "Pose verifier is unavailable."
+            return None, "Pose model is unavailable."
 
-        image = self.prepare_image(image)
+        image = prepare_pose_image(image)
 
         if image is None:
             return None, "Invalid or unsupported image."
 
         try:
             rgb = cv2.cvtColor(
-                image, cv2.COLOR_BGR2RGB
+                image,
+                cv2.COLOR_BGR2RGB
             )
 
             rgb.flags.writeable = False
@@ -306,30 +277,28 @@ class PoseVerifier:
                 return None, "Human pose landmarks not detected."
 
             landmarks = result.pose_landmarks.landmark
-
             output = {}
 
             for index, name in LANDMARK_NAMES.items():
 
                 point = landmarks[index]
 
-                x = float(point.x)
-                y = float(point.y)
-                z = float(point.z)
-                visibility = float(point.visibility)
+                values = (
+                    float(point.x),
+                    float(point.y),
+                    float(point.z),
+                    float(point.visibility)
+                )
 
-                if not all(
-                    np.isfinite(value)
-                    for value in (x, y, z, visibility)
-                ):
+                if not all(np.isfinite(v) for v in values):
                     continue
 
                 output[name] = {
-                    "x": x,
-                    "y": y,
-                    "z": z,
+                    "x": values[0],
+                    "y": values[1],
+                    "z": values[2],
                     "visibility": float(
-                        np.clip(visibility, 0, 1)
+                        np.clip(values[3], 0.0, 1.0)
                     )
                 }
 
@@ -351,7 +320,7 @@ class PoseVerifier:
         if not item:
             return None
 
-        if item["visibility"] < MIN_LANDMARK_VISIBILITY:
+        if item.get("visibility", 0.0) < MIN_LANDMARK_VISIBILITY:
             return None
 
         return item
@@ -362,205 +331,174 @@ class PoseVerifier:
         if first is None or second is None:
             return None
 
-        return {
-            "x": (first["x"] + second["x"]) / 2,
-            "y": (first["y"] + second["y"]) / 2,
-            "z": (first["z"] + second["z"]) / 2
-        }
+        return np.array([
+            (first["x"] + second["x"]) / 2.0,
+            (first["y"] + second["y"]) / 2.0
+        ], dtype=np.float64)
 
     @staticmethod
-    def angle_from_points(first, middle, last):
+    def angle_at(first, middle, last):
 
         if first is None or middle is None or last is None:
             return None
 
-        a = type(
-            "Point", (), first
-        )()
-
-        b = type(
-            "Point", (), middle
-        )()
-
-        c = type(
-            "Point", (), last
-        )()
-
-        return calculate_angle(a, b, c)
+        return calculate_angle(
+            [first["x"], first["y"]],
+            [middle["x"], middle["y"]],
+            [last["x"], last["y"]]
+        )
 
     # --------------------------------------------------------
-    # POSTURE CLASSIFICATION
+    # POSTURE ESTIMATION
     # --------------------------------------------------------
 
     def classify_posture(self, landmarks):
 
-        left_shoulder = self.point(
-            landmarks, "left_shoulder"
-        )
-        right_shoulder = self.point(
-            landmarks, "right_shoulder"
-        )
+        ls = self.point(landmarks, "left_shoulder")
+        rs = self.point(landmarks, "right_shoulder")
 
-        left_hip = self.point(
-            landmarks, "left_hip"
-        )
-        right_hip = self.point(
-            landmarks, "right_hip"
-        )
+        lh = self.point(landmarks, "left_hip")
+        rh = self.point(landmarks, "right_hip")
 
-        left_knee = self.point(
-            landmarks, "left_knee"
-        )
-        right_knee = self.point(
-            landmarks, "right_knee"
-        )
+        lk = self.point(landmarks, "left_knee")
+        rk = self.point(landmarks, "right_knee")
 
-        left_ankle = self.point(
-            landmarks, "left_ankle"
-        )
-        right_ankle = self.point(
-            landmarks, "right_ankle"
-        )
+        la = self.point(landmarks, "left_ankle")
+        ra = self.point(landmarks, "right_ankle")
 
-        shoulder = self.midpoint(
-            left_shoulder, right_shoulder
-        )
-        hip = self.midpoint(
-            left_hip, right_hip
-        )
+        shoulder = self.midpoint(ls, rs)
+        hip = self.midpoint(lh, rh)
 
         if shoulder is None or hip is None:
             return {
                 "posture": "unknown",
                 "verified": False,
-                "reason": "Insufficient torso visibility.",
+                "reason": "Insufficient torso landmarks.",
                 "angles": {}
             }
 
-        left_knee_angle = self.angle_from_points(
-            left_hip, left_knee, left_ankle
-        )
+        knee_angles = [
+            self.angle_at(lh, lk, la),
+            self.angle_at(rh, rk, ra)
+        ]
 
-        right_knee_angle = self.angle_from_points(
-            right_hip, right_knee, right_ankle
-        )
+        knee_angle = safe_mean(knee_angles)
 
-        knee_angle = safe_mean([
-            left_knee_angle,
-            right_knee_angle
-        ])
+        torso_vector = shoulder - hip
 
-        torso_dx = shoulder["x"] - hip["x"]
-        torso_dy = shoulder["y"] - hip["y"]
+        torso_dx = abs(float(torso_vector[0]))
+        torso_dy = abs(float(torso_vector[1]))
 
         torso_angle = float(
             np.degrees(
-                np.arctan2(
-                    abs(torso_dx),
-                    abs(torso_dy) + 1e-8
-                )
+                np.arctan2(torso_dx, torso_dy + 1e-8)
             )
         )
 
         torso_horizontal = (
-            abs(torso_dx) > abs(torso_dy)
+            torso_dx > torso_dy * 1.25
         )
 
-        hip_knee_vertical = None
+        hip_height = float(hip[1])
+        shoulder_height = float(shoulder[1])
 
-        if left_knee is not None:
-            hip_knee_vertical = abs(
-                hip["y"] - left_knee["y"]
-            )
+        knee_heights = [
+            point["y"]
+            for point in (lk, rk)
+            if point is not None
+        ]
 
-        if right_knee is not None:
-            value = abs(
-                hip["y"] - right_knee["y"]
-            )
+        ankle_heights = [
+            point["y"]
+            for point in (la, ra)
+            if point is not None
+        ]
 
-            hip_knee_vertical = (
-                value if hip_knee_vertical is None
-                else (hip_knee_vertical + value) / 2
-            )
-
-        ankle_visibility = safe_mean([
-            landmarks.get("left_ankle", {}).get("visibility"),
-            landmarks.get("right_ankle", {}).get("visibility")
+        hip_knee_gap = safe_mean([
+            abs(hip_height - value)
+            for value in knee_heights
         ])
 
-        # Lying-like: torso orientation is close to horizontal.
+        ankle_knee_gap = safe_mean([
+            abs(value - knee["y"])
+            for value, knee in zip(
+                ankle_heights,
+                [point for point in (lk, rk) if point is not None]
+            )
+        ])
+
+        # Conservative classification order:
+        # horizontal torso, deep flexion, moderate flexion,
+        # torso bend, then extended standing-like posture.
+
         if torso_horizontal:
 
             posture = "lying_like"
+            reason = "Torso orientation is close to horizontal."
 
-        # Sitting-like: knees are bent and hips are relatively
-        # low compared with the shoulder position.
         elif (
             knee_angle is not None
-            and knee_angle < 125
-            and hip["y"] > shoulder["y"]
-        ):
-
-            posture = "sitting_like"
-
-        # Deep knee flexion with low hip position.
-        elif (
-            knee_angle is not None
-            and knee_angle < 115
-            and hip_knee_vertical is not None
-            and hip_knee_vertical < 0.18
+            and knee_angle < 105
+            and hip_knee_gap is not None
+            and hip_knee_gap < 0.16
         ):
 
             posture = "squatting_like"
+            reason = "Deep knee flexion and reduced hip-knee separation."
 
-        # Kneeling-like: knees are relatively close to the
-        # hip level and visible ankle/knee geometry is limited.
         elif (
             knee_angle is not None
-            and knee_angle < 135
-            and hip_knee_vertical is not None
-            and hip_knee_vertical < 0.12
+            and knee_angle < 125
+            and hip_knee_gap is not None
+            and hip_knee_gap < 0.22
+            and ankle_knee_gap is not None
+            and ankle_knee_gap < 0.16
         ):
 
-            posture = "kneeling_like"
-
-        # Bending-like: torso leans forward significantly.
-        elif torso_angle > 35:
-
-            posture = "bending_like"
+            posture = "kneeling_or_crouching_like"
+            reason = "Lower-limb geometry suggests a low posture."
 
         elif (
             knee_angle is not None
-            and knee_angle >= 150
+            and knee_angle < 130
+        ):
+
+            posture = "sitting_or_bent_leg_like"
+            reason = "Visible knee geometry indicates flexion."
+
+        elif torso_angle > 35:
+
+            posture = "bending_or_leaning_like"
+            reason = "Torso orientation indicates forward or lateral inclination."
+
+        elif (
+            knee_angle is not None
+            and knee_angle >= 145
             and torso_angle <= 35
         ):
 
             posture = "standing_like"
+            reason = "Torso and knee geometry are consistent with standing."
 
         else:
 
             posture = "uncertain"
+            reason = "Available landmarks do not support a clear posture estimate."
 
         return {
             "posture": posture,
             "verified": posture != "uncertain",
-            "reason": (
-                "Posture estimated from visible landmark geometry."
-            ),
+            "reason": reason,
             "angles": {
-                "left_knee": left_knee_angle,
-                "right_knee": right_knee_angle,
+                "left_knee": knee_angles[0],
+                "right_knee": knee_angles[1],
                 "average_knee": knee_angle,
                 "torso": torso_angle
             },
-            "visibility": {
-                "shoulders": calculate_visibility([
-                    type("Point", (), left_shoulder)()
-                    if left_shoulder else None,
-                    type("Point", (), right_shoulder)()
-                    if right_shoulder else None
-                ]) if left_shoulder and right_shoulder else 0.0,
-                "ankles": ankle_visibility
+            "geometry": {
+                "hip_height": hip_height,
+                "shoulder_height": shoulder_height,
+                "hip_knee_gap": hip_knee_gap
             }
         }
 
@@ -570,58 +508,48 @@ class PoseVerifier:
 
     def analyze_upper_body(self, landmarks):
 
-        left_shoulder = self.point(
-            landmarks, "left_shoulder"
-        )
-        right_shoulder = self.point(
-            landmarks, "right_shoulder"
-        )
+        observations = {}
 
-        left_wrist = self.point(
-            landmarks, "left_wrist"
-        )
-        right_wrist = self.point(
-            landmarks, "right_wrist"
-        )
+        for side in ("left", "right"):
 
-        left_elbow = self.point(
-            landmarks, "left_elbow"
-        )
-        right_elbow = self.point(
-            landmarks, "right_elbow"
-        )
-
-        left_raised = bool(
-            left_wrist
-            and left_shoulder
-            and left_wrist["y"] < left_shoulder["y"]
-        )
-
-        right_raised = bool(
-            right_wrist
-            and right_shoulder
-            and right_wrist["y"] < right_shoulder["y"]
-        )
-
-        return {
-            "left_hand_raised": left_raised,
-            "right_hand_raised": right_raised,
-            "any_hand_raised": (
-                left_raised or right_raised
-            ),
-            "both_hands_raised": (
-                left_raised and right_raised
-            ),
-            "left_arm_visible": bool(
-                left_shoulder and left_elbow and left_wrist
-            ),
-            "right_arm_visible": bool(
-                right_shoulder and right_elbow and right_wrist
+            shoulder = self.point(
+                landmarks, f"{side}_shoulder"
             )
-        }
+
+            elbow = self.point(
+                landmarks, f"{side}_elbow"
+            )
+
+            wrist = self.point(
+                landmarks, f"{side}_wrist"
+            )
+
+            raised = bool(
+                shoulder
+                and wrist
+                and wrist["y"] < shoulder["y"]
+            )
+
+            observations[f"{side}_hand_raised"] = raised
+
+            observations[f"{side}_arm_visible"] = bool(
+                shoulder and elbow and wrist
+            )
+
+        observations["any_hand_raised"] = (
+            observations["left_hand_raised"]
+            or observations["right_hand_raised"]
+        )
+
+        observations["both_hands_raised"] = (
+            observations["left_hand_raised"]
+            and observations["right_hand_raised"]
+        )
+
+        return observations
 
     # --------------------------------------------------------
-    # MAIN SINGLE FRAME ANALYSIS
+    # MAIN SINGLE-FRAME ANALYSIS
     # --------------------------------------------------------
 
     def analyze_pose(self, image):
@@ -629,11 +557,11 @@ class PoseVerifier:
         landmarks, error = self.extract_landmarks(image)
 
         if landmarks is None:
-            return self.failure(error or "Pose unavailable.")
+            return self.failure(
+                error or "Pose analysis unavailable."
+            )
 
         posture = self.classify_posture(landmarks)
-
-        upper_body = self.analyze_upper_body(landmarks)
 
         return {
             "success": True,
@@ -643,14 +571,14 @@ class PoseVerifier:
             "version": ENGINE_VERSION,
             "posture": posture["posture"],
             "angles": posture["angles"],
-            "visibility": posture["visibility"],
-            "upper_body": upper_body,
+            "geometry": posture.get("geometry", {}),
+            "upper_body": self.analyze_upper_body(landmarks),
             "landmarks": landmarks,
             "limitations": [
-                "Single-frame analysis cannot prove movement.",
-                "Posture labels are geometric estimates.",
-                "Occlusion and camera angle affect results.",
-                "Hand raising is not proof of waving."
+                "Single-frame analysis cannot establish movement.",
+                "Posture categories are geometric estimates.",
+                "Occlusion and camera angle can affect classification.",
+                "Raised hands do not prove waving."
             ]
         }
 
@@ -664,10 +592,6 @@ class PoseVerifier:
         )
 
         return result
-
-    # --------------------------------------------------------
-    # TEMPORAL SEQUENCE ANALYSIS
-    # --------------------------------------------------------
 
     def analyze_sequence(
         self,
@@ -697,7 +621,7 @@ class PoseVerifier:
                 self.pose.close()
 
         except Exception:
-            LOGGER.exception("Pose cleanup failed.")
+            LOGGER.exception("Pose model cleanup failed.")
 
         finally:
             self.pose = None
@@ -717,6 +641,11 @@ class PoseVerifier:
 
 
 # ============================================================
+# END OF PART 1
+# ============================================================
+
+
+# ============================================================
 # TEMPORAL FEATURE EXTRACTION
 # ============================================================
 
@@ -727,7 +656,7 @@ def get_landmark_xy(landmarks, name):
     if not item:
         return None
 
-    if item["visibility"] < MIN_LANDMARK_VISIBILITY:
+    if item.get("visibility", 0.0) < MIN_LANDMARK_VISIBILITY:
         return None
 
     return np.array(
@@ -738,104 +667,67 @@ def get_landmark_xy(landmarks, name):
 
 def get_temporal_features(landmarks):
 
-    left_hip = get_landmark_xy(
-        landmarks, "left_hip"
-    )
-    right_hip = get_landmark_xy(
-        landmarks, "right_hip"
-    )
-
-    left_ankle = get_landmark_xy(
-        landmarks, "left_ankle"
-    )
-    right_ankle = get_landmark_xy(
-        landmarks, "right_ankle"
-    )
-
-    left_wrist = get_landmark_xy(
-        landmarks, "left_wrist"
-    )
-    right_wrist = get_landmark_xy(
-        landmarks, "right_wrist"
-    )
-
-    left_shoulder = get_landmark_xy(
-        landmarks, "left_shoulder"
-    )
-    right_shoulder = get_landmark_xy(
-        landmarks, "right_shoulder"
-    )
-
-    hip_points = [
-        value for value in (left_hip, right_hip)
-        if value is not None
+    names = [
+        "left_hip", "right_hip",
+        "left_ankle", "right_ankle",
+        "left_wrist", "right_wrist",
+        "left_shoulder", "right_shoulder"
     ]
 
-    shoulder_points = [
-        value for value in (
-            left_shoulder, right_shoulder
+    points = {
+        name: get_landmark_xy(landmarks, name)
+        for name in names
+    }
+
+    def center(first, second):
+
+        values = [
+            points[name]
+            for name in (first, second)
+            if points[name] is not None
+        ]
+
+        return (
+            np.mean(values, axis=0)
+            if values else None
         )
-        if value is not None
-    ]
 
-    ankle_points = [
-        value for value in (
-            left_ankle, right_ankle
-        )
-        if value is not None
-    ]
-
-    hip_center = (
-        np.mean(hip_points, axis=0)
-        if hip_points else None
+    hip_center = center("left_hip", "right_hip")
+    shoulder_center = center(
+        "left_shoulder", "right_shoulder"
     )
-
-    shoulder_center = (
-        np.mean(shoulder_points, axis=0)
-        if shoulder_points else None
-    )
-
-    ankle_center = (
-        np.mean(ankle_points, axis=0)
-        if ankle_points else None
-    )
+    ankle_center = center("left_ankle", "right_ankle")
 
     torso_scale = None
 
     if hip_center is not None and shoulder_center is not None:
 
         torso_scale = float(
-            np.linalg.norm(
-                hip_center - shoulder_center
-            )
+            np.linalg.norm(hip_center - shoulder_center)
         )
 
         if torso_scale < 1e-5:
             torso_scale = None
 
     return {
+        **points,
         "hip_center": hip_center,
-        "ankle_center": ankle_center,
-        "left_ankle": left_ankle,
-        "right_ankle": right_ankle,
-        "left_wrist": left_wrist,
-        "right_wrist": right_wrist,
-        "left_shoulder": left_shoulder,
-        "right_shoulder": right_shoulder,
         "shoulder_center": shoulder_center,
+        "ankle_center": ankle_center,
         "torso_scale": torso_scale
     }
 
-    # ============================================================
-# TEMPORAL ACTIVITY ANALYSIS
+
+# ============================================================
+# TEMPORAL ACTIVITY ANALYZER
 # ============================================================
 
 class PoseSequenceAnalyzer:
     """
-    Heuristic temporal analysis across consecutive frames.
+    Estimates motion patterns across consecutive frames.
 
-    This is not a trained action-recognition model.
-    It estimates motion patterns from pose landmarks.
+    These are heuristic observations, not outputs from a
+    trained action-recognition network.
     """
 
     def __init__(
@@ -844,20 +736,11 @@ class PoseSequenceAnalyzer:
         movement_threshold: float = 0.035
     ):
 
-        self.minimum_frames = max(
-            3, int(minimum_frames)
-        )
-
-        self.movement_threshold = float(
-            movement_threshold
-        )
+        self.minimum_frames = max(3, int(minimum_frames))
+        self.movement_threshold = float(movement_threshold)
 
     @staticmethod
-    def normalize_timestamps(
-        count,
-        timestamps=None,
-        fps=None
-    ):
+    def normalize_timestamps(count, timestamps=None, fps=None):
 
         if timestamps is not None:
 
@@ -866,16 +749,10 @@ class PoseSequenceAnalyzer:
                     "Timestamp count must match frame count."
                 )
 
-            values = [
-                float(value) for value in timestamps
-            ]
+            values = [float(value) for value in timestamps]
 
-            if not all(
-                np.isfinite(value) for value in values
-            ):
-                raise ValueError(
-                    "Timestamps must be finite."
-                )
+            if not all(np.isfinite(value) for value in values):
+                raise ValueError("Timestamps must be finite.")
 
             if any(
                 values[i] <= values[i - 1]
@@ -892,21 +769,11 @@ class PoseSequenceAnalyzer:
         if not np.isfinite(safe_fps) or safe_fps <= 0:
             safe_fps = 25.0
 
-        return [
-            index / safe_fps
-            for index in range(count)
-        ]
-
-    @staticmethod
-    def valid_track(values):
-
-        return [
-            value for value in values
-            if value is not None
-        ]
+        return [index / safe_fps for index in range(count)]
 
     @staticmethod
     def movement_statistics(points, timestamps):
+
         valid = [
             (index, point)
             for index, point in enumerate(points)
@@ -914,14 +781,16 @@ class PoseSequenceAnalyzer:
         ]
 
         if len(valid) < 2:
+
             return {
                 "displacement": 0.0,
                 "average_speed": 0.0,
                 "vertical_range": 0.0,
-                "horizontal_range": 0.0
+                "horizontal_range": 0.0,
+                "valid_points": len(valid)
             }
 
-        coordinates = np.array(
+        coordinates = np.asarray(
             [item[1] for item in valid],
             dtype=np.float64
         )
@@ -930,8 +799,7 @@ class PoseSequenceAnalyzer:
         last_index = valid[-1][0]
 
         duration = max(
-            timestamps[last_index]
-            - timestamps[first_index],
+            timestamps[last_index] - timestamps[first_index],
             1e-6
         )
 
@@ -941,32 +809,61 @@ class PoseSequenceAnalyzer:
             )
         )
 
-        step_distances = np.linalg.norm(
+        distances = np.linalg.norm(
             np.diff(coordinates, axis=0),
             axis=1
         )
 
-        total_distance = float(
-            np.sum(step_distances)
-        )
-
         return {
             "displacement": displacement,
-            "average_speed": total_distance / duration,
+            "average_speed": float(
+                np.sum(distances) / duration
+            ),
             "vertical_range": float(
                 np.ptp(coordinates[:, 1])
             ),
             "horizontal_range": float(
                 np.ptp(coordinates[:, 0])
-            )
+            ),
+            "valid_points": len(valid)
         }
+
+    @staticmethod
+    def _transition_report(frame_results, timestamps):
+
+        transitions = []
+        previous = None
+
+        for index, result in enumerate(frame_results):
+
+            if not result.get("success"):
+                continue
+
+            current = result.get("posture", "unknown")
+
+            if previous is not None:
+
+                previous_index, previous_posture = previous
+
+                if current != previous_posture:
+
+                    transitions.append({
+                        "from": previous_posture,
+                        "to": current,
+                        "frame_index": index,
+                        "timestamp": timestamps[index],
+                        "previous_frame_index": previous_index
+                    })
+
+            previous = (index, current)
+
+        return transitions
 
     def analyze(self, frame_results, timestamps):
 
         valid_results = [
             item for item in frame_results
-            if item.get("success")
-            and item.get("landmarks")
+            if item.get("success") and item.get("landmarks")
         ]
 
         if len(valid_results) < self.minimum_frames:
@@ -976,19 +873,19 @@ class PoseSequenceAnalyzer:
                 "checked": False,
                 "activities": [],
                 "primary_activity": "insufficient_data",
-                "reason": (
-                    "Not enough valid pose frames "
-                    "for temporal analysis."
-                ),
+                "reason": "Not enough valid pose frames.",
                 "valid_frames": len(valid_results)
             }
 
+        # Keep original frame positions and matching timestamps.
+        valid_timestamps = [
+            item["timestamp"]
+            for item in valid_results
+        ]
+
         features = [
-            get_temporal_features(
-                item["landmarks"]
-            )
-            )
-            for item in frame_results
+            get_temporal_features(item["landmarks"])
+            for item in valid_results
         ]
 
         hip_points = [
@@ -1015,19 +912,20 @@ class PoseSequenceAnalyzer:
             item["right_wrist"] for item in features
         ]
 
-        torso_scales = [
-            item["torso_scale"] for item in features
+        scales = [
+            item["torso_scale"]
+            for item in features
             if item["torso_scale"] is not None
         ]
 
-        scale = safe_mean(torso_scales) or 0.15
+        scale = safe_mean(scales) or 0.15
 
         hip_stats = self.movement_statistics(
-            hip_points, timestamps
+            hip_points, valid_timestamps
         )
 
         ankle_stats = self.movement_statistics(
-            ankle_points, timestamps
+            ankle_points, valid_timestamps
         )
 
         normalized_hip_speed = (
@@ -1038,41 +936,37 @@ class PoseSequenceAnalyzer:
             ankle_stats["average_speed"] / scale
         )
 
-        normalized_hip_vertical_range = (
+        normalized_vertical_range = (
             hip_stats["vertical_range"] / scale
         )
 
-        # ----------------------------------------------------
-        # WALKING / RUNNING MOTION ESTIMATES
-        # ----------------------------------------------------
-
-        left_motion = self.movement_statistics(
-            left_ankles, timestamps
+        left_stats = self.movement_statistics(
+            left_ankles, valid_timestamps
         )
 
-        right_motion = self.movement_statistics(
-            right_ankles, timestamps
+        right_stats = self.movement_statistics(
+            right_ankles, valid_timestamps
         )
 
-        left_speed = left_motion["average_speed"] / scale
-        right_speed = right_motion["average_speed"] / scale
+        left_speed = left_stats["average_speed"] / scale
+        right_speed = right_stats["average_speed"] / scale
+
+        movement_score = (
+            normalized_hip_speed + normalized_ankle_speed
+        ) / 2.0
+
+        activities = []
+
+        # ----------------------------------------------------
+        # LOCOMOTION ESTIMATES
+        # ----------------------------------------------------
 
         alternating_leg_motion = (
             left_speed > self.movement_threshold
             and right_speed > self.movement_threshold
         )
 
-        movement_score = (
-            normalized_hip_speed
-            + normalized_ankle_speed
-        ) / 2.0
-
-        activities = []
-
-        if (
-            alternating_leg_motion
-            and movement_score > 0.12
-        ):
+        if alternating_leg_motion and movement_score > 0.12:
 
             if movement_score > 0.65:
 
@@ -1080,9 +974,10 @@ class PoseSequenceAnalyzer:
                     "name": "running_like",
                     "confidence": 0.55,
                     "evidence": (
-                        "Strong repeated hip and ankle "
-                        "movement across frames."
-                    )
+                        "Strong lower-body movement across "
+                        "the sampled frames."
+                    ),
+                    "classification_type": "heuristic"
                 })
 
             else:
@@ -1091,11 +986,13 @@ class PoseSequenceAnalyzer:
                     "name": "walking_like",
                     "confidence": 0.50,
                     "evidence": (
-                        "Repeated lower-limb movement "
-                        "across consecutive frames."
-                    )
+                        "Repeated lower-limb movement across "
+                        "consecutive frames."
+                    ),
+                    "classification_type": "heuristic"
                 })
-                elif (
+
+        elif (
             movement_score > 0.05
             and normalized_hip_speed > 0.04
         ):
@@ -1104,38 +1001,41 @@ class PoseSequenceAnalyzer:
                 "name": "body_movement",
                 "confidence": 0.40,
                 "evidence": (
-                    "Body movement detected, but a "
-                    "specific locomotion pattern "
-                    "was not established."
-                )
+                    "Body movement detected without a clear "
+                    "locomotion pattern."
+                ),
+                "classification_type": "heuristic"
             })
 
         # ----------------------------------------------------
-        # JUMP-LIKE MOVEMENT
+        # VERTICAL MOVEMENT ESTIMATE
         # ----------------------------------------------------
 
-        if normalized_hip_vertical_range > 0.45:
+        if normalized_vertical_range > 0.45:
 
             activities.append({
                 "name": "vertical_body_movement",
                 "confidence": 0.45,
                 "evidence": (
                     "Large vertical hip displacement "
-                    "across the sampled frames."
-                )
+                    "across sampled frames."
+                ),
+                "classification_type": "heuristic"
             })
 
         # ----------------------------------------------------
-        # HAND MOVEMENT / WAVING HEURISTIC
+        # ARM MOVEMENT ESTIMATE
         # ----------------------------------------------------
 
         def wrist_motion(points):
 
             stats = self.movement_statistics(
-                points, timestamps
+                points, valid_timestamps
             )
 
-            return stats["horizontal_range"] / scale
+            return (
+                stats["horizontal_range"] / scale
+            )
 
         left_wave_motion = wrist_motion(left_wrists)
         right_wave_motion = wrist_motion(right_wrists)
@@ -1145,19 +1045,23 @@ class PoseSequenceAnalyzer:
 
         for feature in features:
 
+            left_wrist = feature["left_wrist"]
+            left_shoulder = feature["left_shoulder"]
+
+            right_wrist = feature["right_wrist"]
+            right_shoulder = feature["right_shoulder"]
+
             if (
-                feature["left_wrist"] is not None
-                and feature["left_shoulder"] is not None
-                and feature["left_wrist"][1]
-                < feature["left_shoulder"][1]
+                left_wrist is not None
+                and left_shoulder is not None
+                and left_wrist[1] < left_shoulder[1]
             ):
                 left_raised_count += 1
 
             if (
-                feature["right_wrist"] is not None
-                and feature["right_shoulder"] is not None
-                and feature["right_wrist"][1]
-                < feature["right_shoulder"][1]
+                right_wrist is not None
+                and right_shoulder is not None
+                and right_wrist[1] < right_shoulder[1]
             ):
                 right_raised_count += 1
 
@@ -1177,7 +1081,8 @@ class PoseSequenceAnalyzer:
                 "evidence": (
                     "Raised left wrist with horizontal "
                     "movement across sampled frames."
-                )
+                ),
+                "classification_type": "heuristic"
             })
 
         if (
@@ -1191,34 +1096,18 @@ class PoseSequenceAnalyzer:
                 "evidence": (
                     "Raised right wrist with horizontal "
                     "movement across sampled frames."
-                )
+                ),
+                "classification_type": "heuristic"
             })
 
         # ----------------------------------------------------
         # POSTURE TRANSITIONS
         # ----------------------------------------------------
 
-        posture_sequence = [
-            item.get("posture", "unknown")
-            for item in frame_results
-            if item.get("success")
-        ]
-
-        transitions = []
-
-        for index in range(1, len(posture_sequence)):
-
-            previous = posture_sequence[index - 1]
-            current = posture_sequence[index]
-
-            if previous != current:
-
-                transitions.append({
-                    "from": previous,
-                    "to": current,
-                    "frame_index": index,
-                    "timestamp": timestamps[index]
-                })
+        transitions = self._transition_report(
+            frame_results,
+            timestamps
+        )
 
         # ----------------------------------------------------
         # PRIMARY ACTIVITY
@@ -1233,7 +1122,9 @@ class PoseSequenceAnalyzer:
 
         else:
 
-            primary_activity = "no_specific_activity_established"
+            primary_activity = (
+                "no_specific_activity_established"
+            )
 
         # ----------------------------------------------------
         # TEMPORAL REPORT
@@ -1246,7 +1137,6 @@ class PoseSequenceAnalyzer:
             "version": ENGINE_VERSION,
             "primary_activity": primary_activity,
             "activities": activities,
-            "posture_sequence": posture_sequence,
             "transitions": transitions,
             "motion": {
                 "normalized_hip_speed": round(
@@ -1256,7 +1146,7 @@ class PoseSequenceAnalyzer:
                     normalized_ankle_speed, 4
                 ),
                 "normalized_vertical_range": round(
-                    normalized_hip_vertical_range, 4
+                    normalized_vertical_range, 4
                 ),
                 "movement_score": round(
                     movement_score, 4
@@ -1278,20 +1168,26 @@ class PoseSequenceAnalyzer:
             },
             "valid_frames": len(valid_results),
             "total_frames": len(frame_results),
-            "start_timestamp": timestamps[0],
-            "end_timestamp": timestamps[-1],
+            "start_timestamp": valid_timestamps[0],
+            "end_timestamp": valid_timestamps[-1],
             "duration_seconds": round(
-                timestamps[-1] - timestamps[0], 3
+                valid_timestamps[-1] - valid_timestamps[0],
+                3
             ),
             "limitations": [
-                "Heuristic landmark-based activity estimates.",
-                "Not a trained action-recognition model.",
+                "Activity labels are heuristic estimates.",
+                "No trained action-recognition network is included.",
                 "Camera movement can affect motion estimates.",
-                "Sparse frame sampling can miss short actions.",
-                "A single person is assumed in each supplied frame.",
-                "Walking and running labels require further validation."
+                "Sparse sampling can miss short actions.",
+                "Multiple people require separate pose tracks.",
+                "Walking and running require further validation."
             ]
         }
+
+
+# ============================================================
+# END OF PART 2
+# ============================================================
 
 
 # ============================================================
@@ -1315,203 +1211,74 @@ def extract_frame_input(frame):
 
 
 # ============================================================
-# PUBLIC TEMPORAL API
+# TIMESTAMP VALIDATION
 # ============================================================
 
-def analyze_pose_sequence(
-    frames: Sequence[Any],
-    timestamps: Optional[Sequence[float]] = None,
-    fps: Optional[float] = None,
-    verifier: Optional[PoseVerifier] = None
-) -> Dict[str, Any]:
-    """
-    Analyze a sequence of frames.
+def resolve_timestamps(
+    frames,
+    timestamps=None,
+    fps=None
+):
 
-    frames may contain:
-      - NumPy images
-      - PIL images
-      - Dictionaries containing image/frame and timestamp
+    count = len(frames)
 
-    The caller may provide an existing PoseVerifier.
-    """
+    if timestamps is not None:
 
-    if not isinstance(frames, (list, tuple)) or not frames:
-
-        return {
-            "success": False,
-            "checked": False,
-            "reason": "No frames supplied.",
-            "activities": []
-        }
-
-    images = []
-    embedded_timestamps = []
-
-    for frame in frames:
-
-        image, timestamp = extract_frame_input(frame)
-
-        images.append(image)
-        embedded_timestamps.append(timestamp)
-
-    if timestamps is None:
-
-        if all(
-            value is not None
-            for value in embedded_timestamps
-        ):
-
-            timestamps = embedded_timestamps
-
-    try:
-
-        normalized_timestamps = (
-            PoseSequenceAnalyzer.normalize_timestamps(
-                len(images),
-                timestamps,
-                fps
+        if len(timestamps) != count:
+            raise ValueError(
+                "Frame and timestamp counts do not match."
             )
-        )
 
-    except Exception as error:
-        return {
-            "success": False,
-            "checked": False,
-            "reason": str(error),
-            "activities": []
-        }
+        values = list(timestamps)
 
-    owns_verifier = verifier is None
+    else:
 
-    if verifier is None:
+        values = []
+
+        for index, frame in enumerate(frames):
+
+            embedded = (
+                frame.get("timestamp")
+                if isinstance(frame, dict)
+                else None
+            )
+
+            if embedded is not None:
+                values.append(embedded)
+
+            elif fps is not None:
+                values.append(index / fps)
+
+            else:
+                values.append(float(index))
+
+    normalized = []
+
+    for index, value in enumerate(values):
 
         try:
-            verifier = PoseVerifier()
+            number = float(value)
 
-        except Exception as error:
+            if not np.isfinite(number):
+                raise ValueError
 
-            LOGGER.exception(
-                "Temporal pose model initialization failed."
+            normalized.append(number)
+
+        except (TypeError, ValueError):
+
+            raise ValueError(
+                f"Invalid timestamp at frame {index}."
             )
 
-            return {
-                "success": False,
-                "checked": False,
-                "reason": str(error),
-                "activities": []
-            }
-
-    frame_results = []
-
-    try:
-
-        for index, image in enumerate(images):
-
-            result = verifier.analyze_pose(image)
-
-            result["frame_index"] = index
-
-            result["timestamp"] = (
-                normalized_timestamps[index]
-            )
-
-            frame_results.append(result)
-
-        analyzer = PoseSequenceAnalyzer()
-
-        temporal_result = analyzer.analyze(
-            frame_results,
-            normalized_timestamps
+    if any(
+        normalized[i] <= normalized[i - 1]
+        for i in range(1, len(normalized))
+    ):
+        raise ValueError(
+            "Timestamps must be strictly increasing."
         )
 
-        return {
-            "success": temporal_result.get(
-                "success", False
-            ),
-            "engine": ENGINE_NAME,
-            "version": ENGINE_VERSION,
-            "frame_results": frame_results,
-            "temporal_analysis": temporal_result,
-            "activities": temporal_result.get(
-                "activities", []
-            ),
-            "primary_activity": temporal_result.get(
-                "primary_activity", "unknown"
-            ),
-            "transitions": temporal_result.get(
-                "transitions", []
-            ),
-            "timestamps": normalized_timestamps
-        }
-
-    except Exception as error:
-
-        LOGGER.exception(
-            "Temporal sequence analysis failed."
-        )
-
-        return {
-            "success": False,
-            "checked": False,
-            "reason": str(error),
-            "frame_results": frame_results,
-            "activities": []
-        }
-
-    finally:
-
-        if owns_verifier and verifier is not None:
-            verifier.close()
-
-
-# ============================================================
-# ENGINE DIAGNOSTICS
-# ============================================================
-
-def pose_engine_status() -> Dict[str, Any]:
-
-    return {
-        "success": True,
-        "engine": ENGINE_NAME,
-        "version": ENGINE_VERSION,
-        "model": "MediaPipe Pose",
-        "model_complexity": MODEL_COMPLEXITY,
-        "static_image_mode": True,
-        "minimum_landmark_visibility": MIN_LANDMARK_VISIBILITY,
-        "capabilities": [
-            "Human pose landmark detection",
-            "Landmark visibility analysis",
-            "Knee-angle estimation",
-            "Torso orientation estimation",
-            "Standing-like posture estimation",
-            "Sitting-like posture estimation",
-            "Lying-like posture estimation",
-            "Squatting-like posture estimation",
-            "Kneeling-like posture estimation",
-            "Bending-like posture estimation",
-            "Raised-hand estimation",
-            "Temporal landmark sequence analysis",
-            "Walking-like movement heuristic",
-            "Running-like movement heuristic",
-            "Vertical movement estimation",
-            "Arm movement and waving-like heuristic",
-            "Posture transition reporting",
-            "Timestamped frame analysis"
-        ],
-        "temporal_api": [
-            "PoseVerifier.analyze_sequence",
-            "PoseSequenceAnalyzer",
-            "analyze_pose_sequence"
-        ],
-        "limitations": [
-            "Temporal activities are heuristic estimates.",
-            "No trained action-recognition network is included.",
-            "Jumping is not independently confirmed.",
-            "Street crossing requires scene and trajectory analysis.",
-            "Camera movement may affect motion estimates.",
-            "No identity recognition."
-        ]
-    }
+    return normalized
 
 
 # ============================================================
@@ -1524,73 +1291,54 @@ def analyze_pose_sequence(
     fps: Optional[float] = None,
     verifier: Optional[PoseVerifier] = None
 ) -> Dict[str, Any]:
+    """
+    Analyze a sequence of images using MediaPipe Pose.
 
-    if not frames:
+    Supported frame formats:
+      - NumPy image arrays
+      - PIL images
+      - Dictionaries containing image/frame and timestamp
+
+    An existing PoseVerifier may be supplied to reuse the model.
+    """
+
+    if not isinstance(frames, (list, tuple)) or not frames:
+
         return {
             "success": False,
+            "checked": False,
             "reason": "No frames supplied.",
+            "activities": [],
             "engine": ENGINE_NAME,
             "version": ENGINE_VERSION
         }
 
     if fps is not None:
+
         try:
             fps = float(fps)
+
             if not np.isfinite(fps) or fps <= 0:
                 fps = None
+
         except (TypeError, ValueError):
             fps = None
 
-    if timestamps is not None:
-        if len(timestamps) != len(frames):
-            return {
-                "success": False,
-                "reason": "Frame and timestamp counts do not match.",
-                "engine": ENGINE_NAME,
-                "version": ENGINE_VERSION
-            }
+    try:
 
-    resolved_timestamps = []
+        normalized_timestamps = resolve_timestamps(
+            frames,
+            timestamps=timestamps,
+            fps=fps
+        )
 
-    for index, frame in enumerate(frames):
+    except Exception as error:
 
-        timestamp = None
-
-        if timestamps is not None:
-            timestamp = timestamps[index]
-
-        elif isinstance(frame, dict):
-            timestamp = frame.get("timestamp")
-
-        if timestamp is None:
-            if fps is None:
-                timestamp = float(index)
-            else:
-                timestamp = index / fps
-
-        try:
-            timestamp = float(timestamp)
-
-            if not np.isfinite(timestamp):
-                raise ValueError("Invalid timestamp.")
-
-        except (TypeError, ValueError):
-            return {
-                "success": False,
-                "reason": f"Invalid timestamp at frame {index}.",
-                "engine": ENGINE_NAME,
-                "version": ENGINE_VERSION
-            }
-
-        resolved_timestamps.append(timestamp)
-
-    if any(
-        resolved_timestamps[index] <= resolved_timestamps[index - 1]
-        for index in range(1, len(resolved_timestamps))
-    ):
         return {
             "success": False,
-            "reason": "Timestamps must be strictly increasing.",
+            "checked": False,
+            "reason": str(error),
+            "activities": [],
             "engine": ENGINE_NAME,
             "version": ENGINE_VERSION
         }
@@ -1598,14 +1346,21 @@ def analyze_pose_sequence(
     owns_verifier = verifier is None
 
     if verifier is None:
+
         try:
             verifier = PoseVerifier()
+
         except Exception as error:
-            LOGGER.exception("Could not initialize pose verifier.")
+
+            LOGGER.exception(
+                "Could not initialize pose verifier."
+            )
 
             return {
                 "success": False,
+                "checked": False,
                 "reason": str(error),
+                "activities": [],
                 "engine": ENGINE_NAME,
                 "version": ENGINE_VERSION
             }
@@ -1613,20 +1368,18 @@ def analyze_pose_sequence(
     frame_results = []
 
     try:
+
         for index, frame in enumerate(frames):
 
-            if isinstance(frame, dict):
-                image = frame.get(
-                    "image",
-                    frame.get("frame")
-                )
-            else:
-                image = frame
+            image, _ = extract_frame_input(frame)
 
             result = verifier.analyze_pose(image)
 
             result["frame_index"] = index
-            result["timestamp"] = resolved_timestamps[index]
+
+            result["timestamp"] = (
+                normalized_timestamps[index]
+            )
 
             frame_results.append(result)
 
@@ -1634,23 +1387,34 @@ def analyze_pose_sequence(
             result
             for result in frame_results
             if result.get("success")
+            and result.get("landmarks")
         ]
-
-        if len(usable_results) < 3:
-            return {
-                "success": False,
-                "reason": "Fewer than three frames produced usable pose landmarks.",
-                "frame_results": frame_results,
-                "engine": ENGINE_NAME,
-                "version": ENGINE_VERSION
-            }
 
         usable_timestamps = [
             result["timestamp"]
             for result in usable_results
         ]
 
-        analyzer = PoseSequenceAnalyzer()
+        if len(usable_results) < 3:
+
+            return {
+                "success": False,
+                "checked": False,
+                "reason": (
+                    "Fewer than three frames produced "
+                    "usable pose landmarks."
+                ),
+                "frame_count": len(frames),
+                "usable_frame_count": len(usable_results),
+                "frame_results": frame_results,
+                "activities": [],
+                "engine": ENGINE_NAME,
+                "version": ENGINE_VERSION
+            }
+
+        analyzer = PoseSequenceAnalyzer(
+            minimum_frames=3
+        )
 
         temporal = analyzer.analyze(
             usable_results,
@@ -1659,6 +1423,7 @@ def analyze_pose_sequence(
 
         return {
             "success": temporal.get("success", False),
+            "checked": temporal.get("checked", False),
             "engine": ENGINE_NAME,
             "version": ENGINE_VERSION,
             "frame_count": len(frames),
@@ -1668,8 +1433,8 @@ def analyze_pose_sequence(
             ),
             "frame_results": frame_results,
             "temporal_analysis": temporal,
-            "activity": temporal.get(
-                "activity",
+            "primary_activity": temporal.get(
+                "primary_activity",
                 "undetermined"
             ),
             "activities": temporal.get(
@@ -1680,14 +1445,15 @@ def analyze_pose_sequence(
                 "transitions",
                 []
             ),
-            "statistics": temporal.get(
-                "statistics",
+            "motion": temporal.get(
+                "motion",
                 {}
             ),
-            "time_range": temporal.get(
-                "time_range",
+            "upper_body": temporal.get(
+                "upper_body",
                 {}
             ),
+            "timestamps": normalized_timestamps,
             "limitations": temporal.get(
                 "limitations",
                 []
@@ -1696,16 +1462,22 @@ def analyze_pose_sequence(
 
     except Exception as error:
 
-        LOGGER.exception("Temporal pose analysis failed.")
+        LOGGER.exception(
+            "Temporal pose analysis failed."
+        )
 
         return {
             "success": False,
+            "checked": False,
             "reason": str(error),
+            "frame_results": frame_results,
+            "activities": [],
             "engine": ENGINE_NAME,
             "version": ENGINE_VERSION
         }
 
     finally:
+
         if owns_verifier and verifier is not None:
             verifier.close()
 
@@ -1717,17 +1489,6 @@ def analyze_pose_sequence(
 def pose_engine_status() -> Dict[str, Any]:
 
     try:
-        mediapipe_version = getattr(
-            mp,
-            "__version__",
-            "unknown"
-        )
-
-        opencv_version = getattr(
-            cv2,
-            "__version__",
-            "unknown"
-        )
 
         return {
             "success": True,
@@ -1735,8 +1496,12 @@ def pose_engine_status() -> Dict[str, Any]:
             "version": ENGINE_VERSION,
             "model": "MediaPipe Pose",
             "model_complexity": MODEL_COMPLEXITY,
-            "mediapipe_version": mediapipe_version,
-            "opencv_version": opencv_version,
+            "mediapipe_version": getattr(
+                mp, "__version__", "unknown"
+            ),
+            "opencv_version": getattr(
+                cv2, "__version__", "unknown"
+            ),
             "minimum_detection_confidence": (
                 MIN_DETECTION_CONFIDENCE
             ),
@@ -1747,18 +1512,37 @@ def pose_engine_status() -> Dict[str, Any]:
                 MIN_LANDMARK_VISIBILITY
             ),
             "capabilities": [
-                "single_frame_pose_estimation",
+                "human_pose_landmark_detection",
                 "posture_geometry_estimation",
-                "upper_body_observations",
+                "knee_angle_estimation",
+                "torso_orientation_estimation",
+                "standing_like_posture_estimation",
+                "sitting_or_bent_leg_estimation",
+                "lying_like_posture_estimation",
+                "squatting_like_posture_estimation",
+                "kneeling_or_crouching_like_estimation",
+                "bending_or_leaning_estimation",
+                "raised_hand_observation",
                 "temporal_landmark_analysis",
-                "posture_transition_estimation",
-                "movement_variation_analysis"
+                "walking_like_motion_estimation",
+                "running_like_motion_estimation",
+                "vertical_body_motion_estimation",
+                "arm_motion_estimation",
+                "posture_transition_reporting",
+                "timestamped_frame_analysis"
+            ],
+            "temporal_api": [
+                "PoseVerifier.analyze_sequence",
+                "PoseSequenceAnalyzer",
+                "analyze_pose_sequence"
             ],
             "limitations": [
-                "Temporal activity labels are heuristic.",
+                "Activity labels are heuristic estimates.",
                 "No dedicated trained action-recognition model is included.",
                 "No identity recognition is performed.",
-                "Results depend on visibility, camera angle and frame quality."
+                "Multiple people require separate pose tracking.",
+                "Camera movement and occlusion affect results.",
+                "Jumping and street crossing are not independently verified."
             ]
         }
 
@@ -1781,12 +1565,16 @@ def verify_pose(image):
     verifier = None
 
     try:
+
         verifier = PoseVerifier()
+
         return verifier.analyze_pose(image)
 
     except Exception as error:
 
-        LOGGER.exception("Pose verification failed.")
+        LOGGER.exception(
+            "Pose verification failed."
+        )
 
         return {
             "success": False,
@@ -1798,17 +1586,13 @@ def verify_pose(image):
         }
 
     finally:
+
         if verifier is not None:
             verifier.close()
 
 
 # ============================================================
-# END OF AURA POSE ENGINE V7.0
+# END OF AURA POSE ENGINE V8.0
 # ============================================================
 
 
-# ============================================================
-# END OF AURA HUMAN POSE & TEMPORAL ENGINE V7.0
-# ============================================================
-
-      
