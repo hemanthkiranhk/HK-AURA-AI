@@ -11,13 +11,16 @@ st.divider()
 
 render_section_header(
     "HK AURA AI — Unified Visual Search",
-    "Search analysed footage using visual descriptions."
+    "Multi-model visual search and evidence filtering."
 )
 
 st.write(
-    "Describe the objects, visible actions or scene "
-    "you want to find."
+    "Search analysed footage using natural-language descriptions."
 )
+
+st.session_state.setdefault("unified_search_results", [])
+st.session_state.setdefault("unified_search_query_used", "")
+st.session_state.setdefault("unified_search_error", None)
 
 search_query = st.text_input(
     "Search description",
@@ -37,7 +40,7 @@ minimum_similarity = st.slider(
     "Minimum similarity",
     min_value=0.0,
     max_value=0.60,
-    value=0.0,
+    value=0.20,
     step=0.01,
     key="unified_min_similarity"
 )
@@ -49,77 +52,46 @@ if st.button(
 
     if not st.session_state.get("semantic_frames"):
 
-        st.warning(
-            "Analyse videos before starting a search."
-        )
+        st.warning("Analyse videos before searching.")
 
     elif not search_query.strip():
 
-        st.warning(
-            "Enter a visual description first."
-        )
+        st.warning("Enter a search description.")
 
     else:
 
-        # Gender is not inferred from appearance.
-        # Use observable descriptions instead.
-
-        gender_terms = re.compile(
-            r"\b(female|woman|women|girl|male|man|men|boy)\b",
-            re.IGNORECASE
-        )
-
-        normalized_query = gender_terms.sub(
-            "person",
-            search_query
-        )
-
-        if normalized_query != search_query:
-
-            st.info(
-                "Gender is not classified. "
-                "Searching using observable visual features."
-            )
-
-        require_standing = bool(
-            re.search(
-                r"\bstanding\b",
-                normalized_query,
-                re.IGNORECASE
-            )
-        )
+        normalized_query = search_query.strip()
 
         try:
 
             with st.spinner(
-                "Searching and checking candidate frames..."
+                "Running multi-model visual analysis..."
             ):
 
                 results = unified_visual_search(
                     query=normalized_query,
                     frames=st.session_state["semantic_frames"],
                     maximum_results=maximum_results,
-                    minimum_similarity=minimum_similarity,
-                    require_standing=require_standing
+                    minimum_similarity=minimum_similarity
                 )
 
-            st.session_state[
-                "unified_search_results"
-            ] = results
-
-            st.success(
-                f"Search completed. {len(results)} results found."
-            )
+            st.session_state["unified_search_results"] = results
+            st.session_state["unified_search_query_used"] = normalized_query
+            st.session_state["unified_search_error"] = None
 
         except Exception as error:
 
-            st.error(
-                f"Search failed: {error}"
-            )
+            st.session_state["unified_search_results"] = []
+            st.session_state["unified_search_error"] = str(error)
 
 # ==================================================
 # DISPLAY RESULTS
 # ==================================================
+
+error = st.session_state.get("unified_search_error")
+
+if error:
+    st.error(f"Search failed: {error}")
 
 results = st.session_state.get(
     "unified_search_results",
@@ -127,6 +99,12 @@ results = st.session_state.get(
 )
 
 if results:
+
+    st.success(f"{len(results)} matching frames found.")
+
+    st.caption(
+        f"Search: {st.session_state.get('unified_search_query_used', '')}"
+    )
 
     for index, result in enumerate(results, start=1):
 
@@ -141,47 +119,39 @@ if results:
                 use_container_width=True
             )
 
-        st.write(
-            "**Video:**",
-            result.get("video", "Unknown")
-        )
+        st.write("**Video:**", result.get("video", "Unknown"))
+        st.write("**Timestamp:**", result.get("timestamp", "Unknown"))
+        st.write("**Similarity:**", result.get("similarity", "Unknown"))
 
-        st.write(
-            "**Timestamp:**",
-            result.get("timestamp", "Unknown")
-        )
+        object_result = result.get("object_verification", {})
 
-        st.write(
-            "**Similarity:**",
-            result.get("similarity", "Unknown")
-        )
+        if object_result.get("detected"):
+            st.write(
+                "**Detected objects:**",
+                ", ".join(object_result["detected"])
+            )
 
         posture = result.get("posture", {})
 
-        if posture.get("verified"):
-            st.success("Standing posture detected")
-        elif require_standing:
-            st.warning("Standing posture was not verified")
+        if posture.get("checked"):
+            if posture.get("verified"):
+                st.success("Standing posture verified")
+            else:
+                st.warning(posture.get("reason", "Posture not verified"))
 
-        scene = result.get("scene", {})
+        relationships = result.get("relationships", [])
 
-        if scene.get("success"):
-
-            objects = scene.get("objects", [])
-
-            st.write(
-                "**Detected objects:**",
-                ", ".join(
-                    item.get("label", "")
-                    for item in objects
-                ) or "None"
-            )
+        if relationships:
+            st.write("**Spatial relationships:**")
+            for relationship in relationships:
+                st.write(
+                    f"{relationship['person_object']} near "
+                    f"{relationship['object']}: "
+                    f"{relationship['spatially_associated']}"
+                )
 
         st.divider()
 
-elif st.session_state.get("unified_search_results") == []:
+elif not error and st.session_state.get("unified_search_query_used"):
 
-    st.info(
-        "No results passed the selected filters."
-      )
-  
+    st.info("No frames passed the selected search filters.")
