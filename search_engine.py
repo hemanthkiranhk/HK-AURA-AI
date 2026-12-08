@@ -2,10 +2,12 @@
 # ============================================================
 # HK HYPERTECH — AURA AI
 # UNIFIED VISUAL SEARCH ENGINE
-# VERSION 4.0
+# VERSION 5.0
+# ONE VISION. ONE INTELLIGENCE.
 # ============================================================
 
 from typing import Any, Dict, List
+
 import numpy as np
 
 from PIL import Image
@@ -16,12 +18,18 @@ from semantic_search import (
 )
 
 from aura_intelligence import (
-    understand_search_request,
-    analyze_image
+    understand_search_request
 )
 
-from relationship_analysis import analyze_relationships
+from visual_understanding import (
+    analyze_visual_content
+)
+
 from pose_verification import PoseVerifier
+
+
+ENGINE_NAME = "AURA UNIFIED VISUAL SEARCH"
+ENGINE_VERSION = "5.0"
 
 
 _pose_verifier = None
@@ -32,6 +40,7 @@ _pose_verifier = None
 # ============================================================
 
 def get_pose_verifier():
+
     global _pose_verifier
 
     if _pose_verifier is None:
@@ -41,21 +50,29 @@ def get_pose_verifier():
 
 
 def normalize_image(image):
+
     if isinstance(image, Image.Image):
         return image.convert("RGB")
 
     if isinstance(image, np.ndarray):
+
         if image.size == 0:
             return None
+
         return image
 
     return None
 
 
 def get_frame_at(frames, index):
+
     try:
-        if 0 <= int(index) < len(frames):
-            return get_frame_image(frames[int(index)])
+
+        index = int(index)
+
+        if 0 <= index < len(frames):
+            return get_frame_image(frames[index])
+
     except (TypeError, ValueError, IndexError):
         pass
 
@@ -63,9 +80,14 @@ def get_frame_at(frames, index):
 
 
 def normalize_labels(detections):
+
     labels = set()
 
+    if not isinstance(detections, list):
+        return labels
+
     for item in detections:
+
         if not isinstance(item, dict):
             continue
 
@@ -75,7 +97,10 @@ def normalize_labels(detections):
         )
 
         if label:
-            labels.add(str(label).lower().strip())
+
+            labels.add(
+                str(label).lower().strip()
+            )
 
     return labels
 
@@ -87,15 +112,31 @@ def normalize_labels(detections):
 def prepare_search_request(query):
 
     try:
+
         request = understand_search_request(query)
+
+        if not isinstance(request, dict):
+            request = {}
+
     except Exception:
+
         request = {}
 
-    if not isinstance(request, dict):
-        request = {}
+    objects = request.get(
+        "requested_objects", []
+    )
 
-    objects = request.get("requested_objects", [])
-    activities = request.get("requested_activities", [])
+    activities = request.get(
+        "requested_activities", []
+    )
+
+    attributes = request.get(
+        "requested_attributes", []
+    )
+
+    relationships = request.get(
+        "requested_relations", []
+    )
 
     if not isinstance(objects, list):
         objects = []
@@ -103,34 +144,44 @@ def prepare_search_request(query):
     if not isinstance(activities, list):
         activities = []
 
-    words = set(str(query).lower().split())
+    if not isinstance(attributes, list):
+        attributes = []
 
-    person_terms = {
-        "person", "people", "human", "man", "woman",
-        "girl", "girls", "boy", "boys", "someone",
-        "somebody", "pedestrian"
-    }
+    if not isinstance(relationships, list):
+        relationships = []
 
-    standing_terms = {
-        "standing", "stand", "stands", "standstill"
-    }
-
-    if words.intersection(person_terms):
-        if "person" not in objects:
-            objects.append("person")
+    standing_requested = (
+        "standing" in activities
+    )
 
     return {
+
         "objects": list(dict.fromkeys(objects)),
+
         "activities": list(dict.fromkeys(activities)),
-        "standing": bool(words.intersection(standing_terms))
+
+        "attributes": list(dict.fromkeys(attributes)),
+
+        "relationships": list(dict.fromkeys(relationships)),
+
+        "standing": standing_requested,
+
+        "query_type": request.get(
+            "query_type",
+            "general_visual_search"
+        ),
+
+        "raw_request": request
+
     }
 
 
 # ============================================================
-# OBJECT VERIFICATION
+# OBJECT ALIASES
 # ============================================================
 
 OBJECT_ALIASES = {
+
     "people": {"person"},
     "human": {"person"},
     "man": {"person"},
@@ -138,13 +189,31 @@ OBJECT_ALIASES = {
     "girl": {"person"},
     "boy": {"person"},
     "pedestrian": {"person"},
-    "bag": {"handbag", "backpack", "suitcase"},
+
+    "bag": {
+        "handbag",
+        "backpack",
+        "suitcase"
+    },
+
     "vehicle": {
-        "car", "bus", "truck",
-        "motorcycle", "bicycle"
-    }
+        "car",
+        "bus",
+        "truck",
+        "motorcycle",
+        "bicycle"
+    },
+
+    "phone": {"cell phone"},
+    "mobile": {"cell phone"},
+    "computer": {"laptop"}
+
 }
 
+
+# ============================================================
+# OBJECT VERIFICATION
+# ============================================================
 
 def verify_objects_from_detections(
     detections,
@@ -152,29 +221,40 @@ def verify_objects_from_detections(
 ):
 
     detected = normalize_labels(detections)
+
     missing = []
 
     for requested in requested_objects:
 
-        requested = str(requested).lower().strip()
+        requested = str(
+            requested
+        ).lower().strip()
 
         accepted = OBJECT_ALIASES.get(
             requested,
             {requested}
         )
 
+        accepted = set(accepted)
+        accepted.add(requested)
+
         if not detected.intersection(accepted):
             missing.append(requested)
 
     return {
+
         "verified": not missing,
+
         "detected": sorted(detected),
+
         "missing": missing,
+
         "reason": (
-            "Requested objects detected"
+            "Requested object classes detected"
             if not missing
-            else "Some requested objects were not detected"
+            else "Some requested object classes were not detected"
         )
+
     }
 
 
@@ -182,106 +262,320 @@ def verify_objects_from_detections(
 # POSTURE VERIFICATION
 # ============================================================
 
-def verify_posture(image, standing_requested):
+def verify_posture(
+    image,
+    standing_requested
+):
 
     if not standing_requested:
+
         return {
+
             "verified": False,
+
             "checked": False,
+
             "reason": "Standing posture not requested"
+
         }
 
     try:
+
         image = normalize_image(image)
 
         if image is None:
             raise ValueError("Invalid image")
 
         if isinstance(image, Image.Image):
+
             image = np.array(
                 image.convert("RGB")
             )[:, :, ::-1].copy()
 
         verifier = get_pose_verifier()
+
         result = verifier.verify_standing(image)
 
+        if not isinstance(result, dict):
+
+            raise TypeError(
+                "Invalid pose verification response"
+            )
+
         return {
+
             "verified": bool(
                 result.get("verified", False)
             ),
+
             "checked": True,
+
             "reason": result.get(
                 "reason",
-                "Posture verification completed"
-            )
+                "Standing posture heuristic completed"
+            ),
+
+            "verification_type": "single_frame_pose_heuristic"
+
         }
 
     except Exception as error:
+
         return {
+
             "verified": False,
+
             "checked": True,
+
             "reason": (
                 "Posture verification unavailable: "
                 + str(error)
-            )
+            ),
+
+            "verification_type": "unavailable"
+
         }
 
 
 # ============================================================
-# IMAGE ANALYSIS
-# One object-detection pass per candidate
+# UNIFIED IMAGE INSPECTION
+# One visual-engine call per candidate
 # ============================================================
 
-def inspect_candidate_image(image):
+def inspect_candidate_image(
+    image,
+    query=None
+):
 
     try:
-        analysis = analyze_image(image)
+
+        analysis = analyze_visual_content(
+            image,
+            query=query
+        )
 
         if not isinstance(analysis, dict):
-            return {
-                "success": False,
-                "objects": [],
-                "relationships": [],
-                "error": "Invalid analysis response"
-            }
 
-        if not analysis.get("success", True):
+            raise TypeError(
+                "Invalid visual analysis response"
+            )
+
+        if not analysis.get("success", False):
+
             return {
+
                 "success": False,
+
                 "objects": [],
+
                 "relationships": [],
+
+                "summary": {},
+
                 "error": analysis.get(
                     "error",
-                    "Image analysis failed"
+                    "Visual analysis failed"
                 )
+
             }
 
-        detections = analysis.get("objects", [])
+        detections = analysis.get(
+            "objects", []
+        )
 
-        if not isinstance(detections, list):
-            detections = []
-
-        try:
-            relationships = analyze_relationships(
-                detections
-            )
-        except Exception:
-            relationships = []
+        relationships = analysis.get(
+            "relationships", []
+        )
 
         return {
+
             "success": True,
-            "objects": detections,
-            "relationships": relationships,
-            "summary": analysis.get("summary", {})
+
+            "objects": (
+                detections
+                if isinstance(detections, list)
+                else []
+            ),
+
+            "relationships": (
+                relationships
+                if isinstance(relationships, list)
+                else []
+            ),
+
+            "summary": analysis.get(
+                "summary", {}
+            ),
+
+            "diagnostics": analysis.get(
+                "diagnostics", {}
+            )
+
         }
 
     except Exception as error:
+
         return {
+
             "success": False,
+
             "objects": [],
+
             "relationships": [],
+
+            "summary": {},
+
             "error": str(error)
+
         }
+
+
+# ============================================================
+# SEMANTIC CANDIDATE SEARCH
+# ============================================================
+
+def retrieve_semantic_candidates(
+    query,
+    frames,
+    minimum_similarity
+):
+
+    try:
+
+        candidates = search_video_frames(
+
+            query=query,
+
+            frames=frames,
+
+            top_k=len(frames),
+
+            minimum_similarity=minimum_similarity
+
+        )
+
+        return (
+            candidates
+            if isinstance(candidates, list)
+            else []
+        )
+
+    except Exception:
+
+        return []
+
+
+# ============================================================
+# CANDIDATE IMAGE RECOVERY
+# ============================================================
+
+def recover_candidate_image(
+    candidate,
+    frames
+):
+
+    image = candidate.get("image")
+
+    if image is not None:
+        return normalize_image(image)
+
+    index = candidate.get(
+        "index",
+        candidate.get("frame_index", -1)
+    )
+
+    image = get_frame_at(
+        frames,
+        index
+    )
+
+    return normalize_image(image)
+
+
+# ============================================================
+# VERIFICATION REPORT
+# ============================================================
+
+def build_verification_report(
+    request,
+    object_result,
+    posture_result,
+    image_analysis
+):
+
+    activities = request["activities"]
+
+    attributes = request["attributes"]
+
+    relationships = request["relationships"]
+
+    activity_result = {
+
+        "requested": activities,
+
+        "verified": False,
+
+        "checked": False,
+
+        "reason": (
+            "Requires a dedicated temporal "
+            "action-recognition model"
+            if activities
+            else "No activity requested"
+        )
+
+    }
+
+    attribute_result = {
+
+        "requested": attributes,
+
+        "verified": False,
+
+        "checked": False,
+
+        "reason": (
+            "Requires a dedicated visual "
+            "attribute verification model"
+            if attributes
+            else "No visual attributes requested"
+        )
+
+    }
+
+    relationship_result = {
+
+        "requested": relationships,
+
+        "verified": False,
+
+        "checked": bool(
+            image_analysis.get("relationships")
+        ),
+
+        "reason": (
+            "Spatial observations are available, "
+            "but requested relationships are not "
+            "independently verified"
+            if relationships
+            else "No relationship requested"
+        )
+
+    }
+
+    return {
+
+        "objects": object_result,
+
+        "posture": posture_result,
+
+        "activities": activity_result,
+
+        "attributes": attribute_result,
+
+        "relationships": relationship_result
+
+    }
 
 
 # ============================================================
@@ -297,12 +591,21 @@ def unified_visual_search(
     require_standing=None
 ) -> List[Dict[str, Any]]:
 
-    query = str(query or "").strip()
+    query = str(
+        query or ""
+    ).strip()
 
-    if not query or not isinstance(frames, list) or not frames:
+    if not query:
+        return []
+
+    if not isinstance(frames, (list, tuple)):
+        return []
+
+    if not frames:
         return []
 
     try:
+
         maximum_results = max(
             1,
             min(int(maximum_results), 100)
@@ -315,16 +618,33 @@ def unified_visual_search(
         if not np.isfinite(minimum_similarity):
             return []
 
+        if not -1.0 <= minimum_similarity <= 1.0:
+            return []
+
     except (TypeError, ValueError):
+
         return []
+
+    # --------------------------------------------------------
+    # QUERY UNDERSTANDING
+    # --------------------------------------------------------
 
     request = prepare_search_request(query)
 
-    objects = list(request["objects"])
+    objects = list(
+        request["objects"]
+    )
 
-    if isinstance(required_objects, (list, tuple, set)):
+    if isinstance(
+        required_objects,
+        (list, tuple, set)
+    ):
+
         for item in required_objects:
-            item = str(item).lower().strip()
+
+            item = str(
+                item
+            ).lower().strip()
 
             if item and item not in objects:
                 objects.append(item)
@@ -332,29 +652,28 @@ def unified_visual_search(
     standing_requested = request["standing"]
 
     if require_standing is not None:
-        standing_requested = bool(require_standing)
+
+        standing_requested = bool(
+            require_standing
+        )
 
     # --------------------------------------------------------
     # SEMANTIC SEARCH
     # --------------------------------------------------------
 
-    try:
-        candidates = search_video_frames(
-            query=query,
-            frames=frames,
-            top_k=len(frames),
-            minimum_similarity=minimum_similarity
-        )
-    except Exception:
-        return []
+    candidates = retrieve_semantic_candidates(
+        query,
+        frames,
+        minimum_similarity
+    )
 
-    if not isinstance(candidates, list):
+    if not candidates:
         return []
 
     final_results = []
 
     # --------------------------------------------------------
-    # CANDIDATE VERIFICATION
+    # VERIFY CANDIDATES
     # --------------------------------------------------------
 
     for candidate in candidates:
@@ -363,36 +682,40 @@ def unified_visual_search(
             continue
 
         try:
-            # Recover original frame if the search result
-            # does not contain its image.
-            image = candidate.get("image")
 
-            if image is None:
-                image = get_frame_at(
-                    frames,
-                    candidate.get("index", -1)
-                )
-
-            image = normalize_image(image)
+            image = recover_candidate_image(
+                candidate,
+                frames
+            )
 
             if image is None:
                 continue
 
-            similarity = float(
-                candidate.get("similarity", 0)
-            )
+            try:
+
+                similarity = float(
+                    candidate.get("similarity", 0)
+                )
+
+            except (TypeError, ValueError):
+
+                continue
 
             if not np.isfinite(similarity):
                 continue
 
-            # One image-analysis pass.
+            # One unified visual analysis.
             image_analysis = inspect_candidate_image(
-                image
+                image,
+                query=query
             )
+
+            # ------------------------------------------------
+            # OBJECT VERIFICATION
+            # ------------------------------------------------
 
             detections = image_analysis["objects"]
 
-            # Object verification.
             if objects:
 
                 if not image_analysis["success"]:
@@ -409,16 +732,28 @@ def unified_visual_search(
                     continue
 
             else:
+
                 object_result = {
-                    "verified": True,
+
+                    "verified": False,
+
                     "detected": sorted(
                         normalize_labels(detections)
                     ),
+
                     "missing": [],
-                    "reason": "No object filter requested"
+
+                    "reason": (
+                        "No requested object classes "
+                        "were supplied"
+                    )
+
                 }
 
-            # Standing verification.
+            # ------------------------------------------------
+            # POSTURE VERIFICATION
+            # ------------------------------------------------
+
             posture_result = verify_posture(
                 image,
                 standing_requested
@@ -430,78 +765,142 @@ def unified_visual_search(
             ):
                 continue
 
-            # Activity requests are not independently
-            # verified by the current installed models.
-            activities = request["activities"]
+            # ------------------------------------------------
+            # OTHER VERIFICATION CONDITIONS
+            # ------------------------------------------------
 
-            activity_result = {
-                "requested": activities,
-                "verified": False,
-                "checked": False,
-                "reason": (
-                    "Requires a dedicated temporal "
-                    "action-recognition model"
-                    if activities
-                    else "No activity verification requested"
-                )
-            }
+            verification = build_verification_report(
 
-            # Preserve the original result structure.
+                request,
+
+                object_result,
+
+                posture_result,
+
+                image_analysis
+
+            )
+
+            # ------------------------------------------------
+            # RESULT CONSTRUCTION
+            # ------------------------------------------------
+
             result = dict(candidate)
 
             result["image"] = image
+
             result["similarity"] = similarity
 
             result["object_verification"] = object_result
+
             result["object_verified"] = bool(
-                objects and object_result["verified"]
+                objects
+                and object_result["verified"]
+            )
+
+            result["verified_objects"] = (
+                object_result["detected"]
             )
 
             result["posture"] = posture_result
+
             result["posture_verified"] = bool(
                 standing_requested
                 and posture_result["verified"]
             )
 
             result["activity_verification"] = (
-                activity_result
+                verification["activities"]
             )
+
+            result["attribute_verification"] = (
+                verification["attributes"]
+            )
+
+            result["relationship_verification"] = (
+                verification["relationships"]
+            )
+
+            result["verification"] = verification
 
             result["relationships"] = (
                 image_analysis["relationships"]
             )
 
             result["visual_summary"] = (
-                image_analysis.get("summary", {})
+                image_analysis["summary"]
             )
 
-            if activities:
+            result["query_conditions"] = {
+
+                "objects": objects,
+
+                "activities": request["activities"],
+
+                "attributes": request["attributes"],
+
+                "relationships": request["relationships"]
+
+            }
+
+            # ------------------------------------------------
+            # TRANSPARENT RESULT STATUS
+            # ------------------------------------------------
+
+            unverified_conditions = []
+
+            if request["activities"]:
+                unverified_conditions.append("activities")
+
+            if request["attributes"]:
+                unverified_conditions.append("attributes")
+
+            if request["relationships"]:
+                unverified_conditions.append("relationships")
+
+            if unverified_conditions:
+
                 result["verification_status"] = (
-                    "Activity is a semantic candidate; "
-                    "not independently verified"
+                    "Partial verification: "
+                    + ", ".join(unverified_conditions)
+                    + " require additional models or evidence."
                 )
-            elif objects and standing_requested:
+
+            elif standing_requested and objects:
+
                 result["verification_status"] = (
-                    "Object and posture checks passed"
+                    "Object detection and standing "
+                    "posture heuristic passed."
                 )
-            elif objects:
-                result["verification_status"] = (
-                    "Object checks passed"
-                )
+
             elif standing_requested:
+
                 result["verification_status"] = (
-                    "Posture check passed"
+                    "Standing posture heuristic passed."
                 )
+
+            elif objects:
+
+                result["verification_status"] = (
+                    "Requested object classes detected."
+                )
+
             else:
+
                 result["verification_status"] = (
-                    "Semantic candidate — "
-                    "not independently verified"
+                    "Semantic candidate; "
+                    "not independently verified."
                 )
+
+            result["engine"] = ENGINE_NAME
+
+            result["engine_version"] = ENGINE_VERSION
 
             final_results.append(result)
 
         except Exception:
-            # A single bad frame must not stop the search.
+            # A single failed candidate must not
+            # terminate the complete search.
             continue
 
     # --------------------------------------------------------
@@ -509,8 +908,14 @@ def unified_visual_search(
     # --------------------------------------------------------
 
     final_results.sort(
-        key=lambda item: item.get("similarity", 0),
+
+        key=lambda item: item.get(
+            "similarity", 0
+        ),
+
         reverse=True
+
     )
 
     return final_results[:maximum_results]
+        
