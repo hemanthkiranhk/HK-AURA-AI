@@ -1,24 +1,21 @@
-
 # ============================================================
 # HK HYPERTECH — AURA AI
 # INTELLIGENCE AND QUERY UNDERSTANDING
-# VERSION 6.0
+# VERSION 6.2
 # ============================================================
 
 from __future__ import annotations
 
 import re
 import logging
-
 from typing import Any, Dict, List
 
 import cv2
 import numpy as np
-
 from PIL import Image
 
 ENGINE_NAME = "AURA INTELLIGENCE"
-ENGINE_VERSION = "6.0"
+ENGINE_VERSION = "6.2"
 
 logger = logging.getLogger("HK_AURA_INTELLIGENCE")
 
@@ -34,9 +31,7 @@ try:
     OBJECT_DETECTION_ERROR = None
 
 except Exception as error:
-
     detect_objects = None
-
     OBJECT_DETECTION_AVAILABLE = False
     OBJECT_DETECTION_ERROR = str(error)
 
@@ -48,9 +43,7 @@ try:
     QUERY_PLANNER_ERROR = None
 
 except Exception as error:
-
     plan_query = None
-
     QUERY_PLANNER_AVAILABLE = False
     QUERY_PLANNER_ERROR = str(error)
 
@@ -65,7 +58,7 @@ AURA_OBJECT_TERMS = {
         "girl", "girls", "boy", "boys", "someone",
         "somebody", "individual", "pedestrian"
     ],
-    "car": ["car", "cars", "vehicle", "automobile"],
+    "car": ["car", "cars", "automobile"],
     "bus": ["bus", "buses"],
     "truck": ["truck", "lorry"],
     "bicycle": ["bicycle", "bike", "cycle"],
@@ -131,10 +124,7 @@ OBJECT_ALIASES = {
     "boy": ["person"],
     "pedestrian": ["person"],
     "bag": ["handbag", "backpack", "suitcase"],
-    "vehicle": [
-        "car", "bus", "truck",
-        "motorcycle", "bicycle"
-    ],
+    "vehicle": ["car", "bus", "truck", "motorcycle", "bicycle"],
     "phone": ["cell phone"],
     "mobile": ["cell phone"],
     "computer": ["laptop"]
@@ -170,43 +160,25 @@ ATTRIBUTE_CATEGORIES = {
     ]
 }
 
+
 # ============================================================
 # ACTIVITY VOCABULARY
 # ============================================================
 
 ACTIVITY_GROUPS = {
-    "standing": [
-        "standing", "stand", "stands", "stood",
-        "standstill"
-    ],
-    "walking": [
-        "walking", "walk", "walks", "walked",
-        "strolling"
-    ],
-    "running": [
-        "running", "run", "runs", "ran",
-        "jogging", "jog"
-    ],
-    "sitting": [
-        "sitting", "sit", "sits", "sat",
-        "seated"
-    ],
-    "carrying": [
-        "carrying", "carry", "carries", "carried"
-    ],
-    "holding": [
-        "holding", "hold", "holds", "held"
-    ],
+    "standing": ["standing", "stand", "stands", "stood", "standstill"],
+    "walking": ["walking", "walk", "walks", "walked", "strolling"],
+    "running": ["running", "run", "runs", "ran", "jogging", "jog"],
+    "sitting": ["sitting", "sit", "sits", "sat", "seated"],
+    "carrying": ["carrying", "carry", "carries", "carried"],
+    "holding": ["holding", "hold", "holds", "held"],
     "riding": ["riding", "ride", "rides", "rode"],
     "entering": ["entering", "enter", "enters", "entered"],
     "leaving": ["leaving", "leave", "leaves", "left"],
     "opening": ["opening", "open", "opens", "opened"],
     "closing": ["closing", "close", "closes", "closed"],
     "looking": ["looking", "look", "looks", "looked"],
-    "talking": [
-        "talking", "talk", "talks", "spoke",
-        "speaking", "speaks"
-    ],
+    "talking": ["talking", "talk", "talks", "spoke", "speaking", "speaks"],
     "using": ["using", "use", "uses", "used"],
     "wearing": ["wearing", "wear", "wears", "wore"],
     "reaching": ["reaching", "reach", "reaches"],
@@ -232,10 +204,9 @@ ACTIVITY_GROUPS = {
 
 AURA_RELATION_TERMS = [
     "next to", "in front of", "in front",
-    "behind", "beside", "between",
-    "near", "inside", "outside",
-    "under", "above", "below",
-    "with", "on top of", "across from",
+    "behind", "beside", "between", "near",
+    "inside", "outside", "under", "above",
+    "below", "with", "on top of", "across from",
     "to the left of", "to the right of",
     "holding", "carrying", "following"
 ]
@@ -246,32 +217,20 @@ AURA_RELATION_TERMS = [
 # ============================================================
 
 def normalize_query(query: str) -> str:
-
     if query is None:
         return ""
 
     query = str(query).lower().strip()
-
-    query = re.sub(
-        r"[^a-z0-9\s-]",
-        " ",
-        query
-    )
+    query = re.sub(r"[^a-z0-9\s-]", " ", query)
 
     return re.sub(r"\s+", " ", query).strip()
 
 
 def contains_phrase(text: str, phrase: str) -> bool:
-
     if not text or not phrase:
         return False
 
-    pattern = (
-        r"(?<!\w)"
-        + re.escape(phrase)
-        + r"(?!\w)"
-    )
-
+    pattern = r"(?<!\w)" + re.escape(phrase) + r"(?!\w)"
     return bool(re.search(pattern, text))
 
 
@@ -280,49 +239,35 @@ def contains_phrase(text: str, phrase: str) -> bool:
 # ============================================================
 
 def extract_object_terms(normalized: str) -> List[str]:
-
     requested = []
 
     for object_name, synonyms in AURA_OBJECT_TERMS.items():
-
-        if any(
-            contains_phrase(normalized, synonym)
-            for synonym in synonyms
-        ):
+        if any(contains_phrase(normalized, synonym) for synonym in synonyms):
             requested.append(object_name)
 
     return list(dict.fromkeys(requested))
 
 
 def extract_activity_terms(normalized: str) -> List[str]:
-
     requested = []
 
     for activity, synonyms in ACTIVITY_GROUPS.items():
-
-        if any(
-            contains_phrase(normalized, synonym)
-            for synonym in synonyms
-        ):
+        if any(contains_phrase(normalized, synonym) for synonym in synonyms):
             requested.append(activity)
 
     return requested
 
 
 def extract_attributes(normalized: str) -> List[str]:
-
     return [
-        attribute
-        for attribute in AURA_ATTRIBUTES
+        attribute for attribute in AURA_ATTRIBUTES
         if contains_phrase(normalized, attribute)
     ]
 
 
 def extract_relationships(normalized: str) -> List[str]:
-
     return [
-        relation
-        for relation in AURA_RELATION_TERMS
+        relation for relation in AURA_RELATION_TERMS
         if contains_phrase(normalized, relation)
     ]
 
@@ -331,24 +276,15 @@ def extract_relationships(normalized: str) -> List[str]:
 # QUERY CLASSIFICATION
 # ============================================================
 
-def classify_query(
-    objects,
-    activities,
-    attributes,
-    relationships
-):
-
+def classify_query(objects, activities, attributes, relationships):
     active = []
 
     if objects:
         active.append("object")
-
     if activities:
         active.append("activity")
-
     if attributes:
         active.append("attribute")
-
     if relationships:
         active.append("relationship")
 
@@ -371,11 +307,9 @@ def classify_query(
 # ============================================================
 
 def understand_search_request(query: str) -> Dict[str, Any]:
-
     normalized = normalize_query(query)
 
     if not normalized:
-
         return {
             "engine": ENGINE_NAME,
             "version": ENGINE_VERSION,
@@ -403,37 +337,19 @@ def understand_search_request(query: str) -> Dict[str, Any]:
     attributes = extract_attributes(normalized)
     relationships = extract_relationships(normalized)
 
-    query_type = classify_query(
-        objects,
-        activities,
-        attributes,
-        relationships
-    )
-
-    # Optional dedicated query planner.
     planner_data = {}
 
-    if QUERY_PLANNER_AVAILABLE:
-
+    if QUERY_PLANNER_AVAILABLE and callable(plan_query):
         try:
             planner_data = plan_query(query)
-
             if not isinstance(planner_data, dict):
                 planner_data = {}
-
         except Exception as error:
+            logger.warning("Query planner failed: %s", error)
+            planner_data = {}
 
-            logger.warning(
-                "Query planner failed: %s",
-                error
-            )
-
-    planner_objects = planner_data.get(
-        "requested_objects", []
-    )
-
+    planner_objects = planner_data.get("requested_objects", [])
     if isinstance(planner_objects, list):
-
         objects = list(dict.fromkeys(
             objects + [
                 str(item).lower().strip()
@@ -442,12 +358,8 @@ def understand_search_request(query: str) -> Dict[str, Any]:
             ]
         ))
 
-    planner_activities = planner_data.get(
-        "requested_activities", []
-    )
-
+    planner_activities = planner_data.get("requested_activities", [])
     if isinstance(planner_activities, list):
-
         activities = list(dict.fromkeys(
             activities + [
                 str(item).lower().strip()
@@ -456,9 +368,9 @@ def understand_search_request(query: str) -> Dict[str, Any]:
             ]
         ))
 
-    planner_colors = planner_data.get(
-        "requested_colors", []
-    )
+    planner_colors = planner_data.get("requested_colors", [])
+    if not isinstance(planner_colors, list):
+        planner_colors = []
 
     colors = list(dict.fromkeys(
         [
@@ -467,26 +379,21 @@ def understand_search_request(query: str) -> Dict[str, Any]:
         ] + [
             str(item).lower().strip()
             for item in planner_colors
-            if str(item).lower().strip()
-        ]
-    ))
-
-    planner_relations = planner_data.get(
-        "requested_relations", []
-    )
-
-    relationships = list(dict.fromkeys(
-        relationships + [
-            str(item).lower().strip()
-            for item in planner_relations
             if str(item).strip()
         ]
     ))
 
-    visible_descriptors = planner_data.get(
-        "visible_descriptors", []
-    )
+    planner_relations = planner_data.get("requested_relations", [])
+    if isinstance(planner_relations, list):
+        relationships = list(dict.fromkeys(
+            relationships + [
+                str(item).lower().strip()
+                for item in planner_relations
+                if str(item).strip()
+            ]
+        ))
 
+    visible_descriptors = planner_data.get("visible_descriptors", [])
     if not isinstance(visible_descriptors, list):
         visible_descriptors = []
 
@@ -496,10 +403,7 @@ def understand_search_request(query: str) -> Dict[str, Any]:
     }
 
     query_type = classify_query(
-        objects,
-        activities,
-        attributes,
-        relationships
+        objects, activities, attributes, relationships
     )
 
     return {
@@ -514,13 +418,11 @@ def understand_search_request(query: str) -> Dict[str, Any]:
         "requested_colors": colors,
         "requested_visible_descriptors": visible_descriptors,
         "requested_relations": relationships,
-
         "object_aliases": {
             item: OBJECT_ALIASES[item]
             for item in objects
             if item in OBJECT_ALIASES
         },
-
         "requires_visual_understanding": True,
         "requires_object_detection": bool(objects),
         "requires_pose_analysis": bool(
@@ -531,24 +433,25 @@ def understand_search_request(query: str) -> Dict[str, Any]:
         "requires_attribute_analysis": bool(
             attributes or colors or visible_descriptors
         ),
-
         "verification_policy": {
             "objects": "object_detector",
             "activities": "temporal_evidence",
             "attributes": "attribute_analysis",
             "relationships": "spatial_analysis"
         },
-
         "automatic_verification_available": {
             "objects": OBJECT_DETECTION_AVAILABLE,
             "activities": False,
             "attributes": False,
             "relationships": False
         },
-
         "query_planner_available": QUERY_PLANNER_AVAILABLE
     }
 
+
+# ============================================================
+# END OF PART 1/3
+# ============================================================
 
 # ============================================================
 # IMAGE PREPARATION
@@ -561,14 +464,8 @@ def prepare_image(image):
 
     if isinstance(image, Image.Image):
 
-        image = np.asarray(
-            image.convert("RGB")
-        )
-
-        image = cv2.cvtColor(
-            image,
-            cv2.COLOR_RGB2BGR
-        )
+        image = np.asarray(image.convert("RGB"))
+        image = cv2.cvtColor(image, cv2.COLOR_RGB2BGR)
 
     elif isinstance(image, np.ndarray):
 
@@ -590,7 +487,6 @@ def prepare_image(image):
             )
 
         elif image.ndim == 3 and image.shape[2] == 3:
-
             pass
 
         else:
@@ -610,7 +506,9 @@ def prepare_image(image):
             neginf=0.0
         )
 
-        if image.max(initial=0) <= 1.0:
+        maximum = float(np.max(image)) if image.size else 0.0
+
+        if maximum <= 1.0:
             image = image * 255.0
 
         image = np.clip(
@@ -629,14 +527,14 @@ def analyze_objects(
     confidence=0.25
 ):
 
-    if not OBJECT_DETECTION_AVAILABLE or detect_objects is None:
+    if not OBJECT_DETECTION_AVAILABLE or not callable(detect_objects):
 
         return {
             "success": False,
             "objects": [],
-            "error": OBJECT_DETECTION_ERROR or (
-                "Object detection module is unavailable."
-            )
+            "count": 0,
+            "error": OBJECT_DETECTION_ERROR or
+                     "Object detection module is unavailable."
         }
 
     try:
@@ -678,18 +576,85 @@ def analyze_objects(
 
 
 # ============================================================
-# OBJECT EVIDENCE NORMALIZATION
+# OBJECT NAME NORMALIZATION
 # ============================================================
 
 def _normalize_object_name(value):
 
-    value = normalize_query(value)
+    normalized = normalize_query(value)
 
-    if value in OBJECT_ALIASES:
-        return OBJECT_ALIASES[value]
+    for canonical, synonyms in AURA_OBJECT_TERMS.items():
 
-    return value
+        if normalized == canonical:
+            return canonical
 
+        if normalized in [
+            normalize_query(item)
+            for item in synonyms
+        ]:
+            return canonical
+
+    return normalized
+
+
+# ============================================================
+# OBJECT EQUIVALENTS
+# ============================================================
+
+def _object_equivalents(value):
+
+    normalized = normalize_query(value)
+
+    canonical = _normalize_object_name(normalized)
+
+    equivalents = {
+        normalized,
+        canonical
+    }
+
+    aliases = OBJECT_ALIASES.get(normalized)
+
+    if aliases is None:
+        aliases = OBJECT_ALIASES.get(canonical, [])
+
+    if isinstance(aliases, str):
+        aliases = [aliases]
+
+    for alias in aliases or []:
+
+        alias_name = _normalize_object_name(alias)
+
+        equivalents.add(normalize_query(alias))
+        equivalents.add(alias_name)
+
+    # A broad bag query can match any supported bag category.
+    if normalized in {"bag", "bags"} or canonical == "bag":
+
+        equivalents.update({
+            "bag",
+            "handbag",
+            "backpack",
+            "suitcase"
+        })
+
+    # A broad vehicle query can match common vehicle classes.
+    if normalized == "vehicle":
+
+        equivalents.update({
+            "vehicle",
+            "car",
+            "bus",
+            "truck",
+            "motorcycle",
+            "bicycle"
+        })
+
+    return equivalents
+
+
+# ============================================================
+# OBJECT EVIDENCE NORMALIZATION
+# ============================================================
 
 def evaluate_object_evidence(
     requested_objects,
@@ -699,7 +664,7 @@ def evaluate_object_evidence(
     requested_objects = requested_objects or []
     detections = detections or []
 
-    detected_names = []
+    detected_names = set()
 
     for detection in detections:
 
@@ -713,36 +678,23 @@ def evaluate_object_evidence(
             or ""
         )
 
-        if name:
-            detected_names.append(
-                _normalize_object_name(name)
-            )
+        if not name:
+            continue
 
-    normalized_detected = set(detected_names)
+        detected_names.update(
+            _object_equivalents(name)
+        )
 
     matched = []
     missing = []
 
     for requested in requested_objects:
 
-        requested_name = _normalize_object_name(
+        requested_equivalents = _object_equivalents(
             requested
         )
 
-        aliases = OBJECT_ALIASES.get(
-            requested_name,
-            [requested_name]
-        )
-
-        aliases = [
-            _normalize_object_name(alias)
-            for alias in aliases
-        ]
-
-        if (
-            requested_name in normalized_detected
-            or any(alias in normalized_detected for alias in aliases)
-        ):
+        if requested_equivalents.intersection(detected_names):
             matched.append(requested)
         else:
             missing.append(requested)
@@ -766,7 +718,7 @@ def evaluate_object_evidence(
             else "partial" if matched
             else "not_verified"
         ),
-        "detected_objects": sorted(normalized_detected)
+        "detected_objects": sorted(detected_names)
     }
 
 
@@ -801,28 +753,47 @@ def describe_visual_content(
 
     descriptions = []
 
-    for name, count in sorted(
-        counts.items(),
-        key=lambda item: item[1],
-        reverse=True
-    ):
+    for name, count in sorted(counts.items()):
 
         descriptions.append({
             "object": name,
             "count": count
         })
 
+    height = None
+    width = None
+
+    if image_shape is not None:
+
+        try:
+
+            height = int(image_shape[0])
+            width = int(image_shape[1])
+
+        except (TypeError, ValueError, IndexError):
+            height = None
+            width = None
+
     return {
         "object_count": sum(counts.values()),
         "unique_object_count": len(counts),
         "objects": descriptions,
-        "image_shape": (
-            list(image_shape)
-            if image_shape is not None
-            else None
+        "image_height": height,
+        "image_width": width,
+        "description": (
+            ", ".join(
+                f"{item['count']} {item['object']}"
+                for item in descriptions
+            )
+            if descriptions
+            else "No supported objects detected."
         )
     }
 
+
+# ============================================================
+# END OF PART 2/3
+# ============================================================
 
 # ============================================================
 # COMPLETE IMAGE ANALYSIS
@@ -846,24 +817,23 @@ def analyze_image(
             "objects", []
         )
 
+        description = describe_visual_content(
+            detections,
+            prepared.shape
+        )
+
         return {
-            "success": detection_report.get(
-                "success", False
-            ),
+            "success": detection_report["success"],
             "engine": ENGINE_NAME,
             "version": ENGINE_VERSION,
             "objects": detections,
             "object_count": len(detections),
-            "summary": describe_visual_content(
-                detections,
-                prepared.shape
-            ),
-            "diagnostics": detection_report,
-            "limitations": [
-                "Object detection depends on the installed model.",
-                "Undetected objects may still be present.",
-                "Detection confidence is not certainty."
-            ]
+            "description": description,
+            "diagnostics": {
+                "object_detection_available": OBJECT_DETECTION_AVAILABLE,
+                "object_detection_success": detection_report["success"],
+                "error": detection_report.get("error")
+            }
         }
 
     except Exception as error:
@@ -876,13 +846,13 @@ def analyze_image(
             "version": ENGINE_VERSION,
             "objects": [],
             "object_count": 0,
-            "summary": {},
+            "description": describe_visual_content([]),
             "error": str(error)
         }
 
 
 # ============================================================
-# QUERY-BASED FRAME ANALYSIS
+# FRAME ANALYSIS FOR SEARCH
 # ============================================================
 
 def analyze_frame_for_query(
@@ -891,48 +861,51 @@ def analyze_frame_for_query(
     confidence=0.25
 ):
 
-    request = understand_search_request(query)
+    search_request = understand_search_request(query)
 
-    report = analyze_image(
+    image_report = analyze_image(
         image,
         confidence=confidence
     )
 
-    detections = report.get(
-        "objects", []
+    detections = image_report.get("objects", [])
+
+    requested_objects = search_request.get(
+        "requested_objects", []
     )
 
-    object_evidence = evaluate_object_evidence(
-        request.get("requested_objects", []),
+    object_report = evaluate_object_evidence(
+        requested_objects,
         detections
     )
 
-    limitations = [
-        "Object detection does not establish identity.",
-        "Object presence alone does not prove interaction.",
-        "Activities require temporal evidence.",
-        "Visual colour estimates do not prove clothing ownership.",
-        "Appearance descriptions do not establish a person's gender."
-    ]
-
     return {
-        "success": report.get("success", False),
+        "success": image_report.get("success", False),
         "engine": ENGINE_NAME,
         "version": ENGINE_VERSION,
-        "query": request,
+        "query": str(query or ""),
+        "search_request": search_request,
         "objects": detections,
-        "object_evidence": object_evidence,
-        "summary": report.get("summary", {}),
-        "activity_verified": False,
-        "attribute_verified": False,
-        "relationship_verified": False,
-        "verification_status": (
-            "partial"
-            if object_evidence.get("matched")
-            else "unverified"
+        "object_evidence": object_report,
+        "visual_description": image_report.get(
+            "description", {}
         ),
-        "limitations": limitations,
-        "diagnostics": report.get("diagnostics", {})
+        "verification": {
+            "objects": object_report.get(
+                "verification_status", "not_verified"
+            ),
+            "activities": "not_verified",
+            "attributes": "not_verified",
+            "relationships": "not_verified"
+        },
+        "limitations": [
+            "Object detection does not establish identity.",
+            "Object presence does not prove holding or carrying.",
+            "Spatial proximity alone does not prove interaction.",
+            "Clothing attributes require a dedicated visual attribute model.",
+            "Activity requires temporal evidence across video frames.",
+            "Appearance does not establish a person's gender or identity."
+        ]
     }
 
 
@@ -945,34 +918,32 @@ def intelligence_engine_status():
     return {
         "engine": ENGINE_NAME,
         "version": ENGINE_VERSION,
-        "status": "initialised",
+        "status": "ready",
         "modules": {
             "object_detection": {
                 "available": OBJECT_DETECTION_AVAILABLE,
-                "runtime_tested": False,
+                "callable": callable(detect_objects),
                 "error": OBJECT_DETECTION_ERROR
             },
             "query_planner": {
                 "available": QUERY_PLANNER_AVAILABLE,
-                "runtime_tested": False,
+                "callable": callable(plan_query),
                 "error": QUERY_PLANNER_ERROR
             }
         },
         "capabilities": {
-            "query_understanding": True,
-            "object_detection": OBJECT_DETECTION_AVAILABLE,
-            "activity_verification": False,
-            "clothing_attribute_verification": False,
-            "accessory_verification": False,
-            "spatial_relationship_analysis": False,
-            "temporal_analysis": False
+            "natural_language_query_parsing": True,
+            "object_vocabulary_matching": True,
+            "object_evidence_evaluation": True,
+            "visual_description": True,
+            "image_preparation": True
         },
         "limitations": [
-            "Module availability does not guarantee model inference.",
-            "Object detection depends on model classes.",
-            "Colour estimation is not clothing recognition.",
-            "Spatial proximity does not prove holding or carrying.",
-            "Pose-based activities require a separate analysis module."
+            "Module availability does not guarantee model inference success.",
+            "Object detection depends on the configured detector.",
+            "Clothing and accessory recognition are not fully implemented here.",
+            "Activity recognition is not performed by this module.",
+            "Relationship verification requires a separate analysis module."
         ]
     }
 
@@ -981,15 +952,19 @@ def intelligence_engine_status():
 # BACKWARD-COMPATIBILITY WRAPPERS
 # ============================================================
 
-def prepare_visual_image(image):
-    return prepare_image(image)
+def understand_query(query):
+    return understand_search_request(query)
 
 
-def analyze_visual_objects(image, confidence=0.25):
-    return analyze_objects(image, confidence)
+def analyze_frame(image):
+    return analyze_image(image)
+
+
+def get_intelligence_status():
+    return intelligence_engine_status()
 
 
 # ============================================================
-# END OF AURA INTELLIGENCE V6.0
+# END OF HK AURA INTELLIGENCE V6.2
 # ============================================================
 
