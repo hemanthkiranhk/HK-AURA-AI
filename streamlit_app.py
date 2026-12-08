@@ -2095,12 +2095,7 @@ if aura_rows:
     # CSV EXPORT
     # ----------------------------------------------------
 
-    st.divider()
-
-    st.subheader("📁 Export Analysis")
-
-    csv_data = filtered_df.to_csv(
-
+    
         # ----------------------------------------------------
         # DETECTION RECORDS
         # ----------------------------------------------------
@@ -2128,6 +2123,34 @@ if aura_rows:
 
         for frame_record in gallery_records:
 
+            if not isinstance(frame_record, dict):
+                continue
+
+            image = frame_record.get("image")
+
+            if image is None:
+                image = frame_record.get("frame")
+
+            if image is None:
+                continue
+
+            gallery_frames.append((frame_record, image))
+
+        if gallery_frames:
+
+            for index, (record, image) in enumerate(gallery_frames):
+
+                with st.container(border=True):
+
+                    st.image(
+                        image,
+                        caption=f"Frame {index + 1}",
+                        use_container_width=True
+                    )
+
+        else:
+
+            st.info("No frames are available in the gallery.")
 
         # ----------------------------------------------------
         # CSV EXPORT
@@ -2141,6 +2164,41 @@ if aura_rows:
         ).encode("utf-8")
 
         export_col1, export_col2 = st.columns(2)
+
+        with export_col1:
+
+            st.download_button(
+                label="⬇️ Download Detection CSV",
+                data=csv_data,
+                file_name="hk_aura_detection_report.csv",
+                mime="text/csv",
+                use_container_width=True,
+                key="aura_detection_csv"
+            )
+
+        with export_col2:
+
+            report_summary = (
+                filtered_df["Object"]
+                .value_counts()
+                .rename_axis("Object")
+                .reset_index(name="Observations")
+            )
+
+            pdf_data = create_pdf(
+                filtered_df,
+                report_summary
+            )
+
+            st.download_button(
+                label="⬇️ Download PDF Report",
+                data=pdf_data,
+                file_name="hk_aura_analysis_report.pdf",
+                mime="application/pdf",
+                use_container_width=True,
+                key="aura_detection_pdf"
+            )
+            
 
         with export_col1:
 
