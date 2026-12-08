@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#07111f">
+  <title>HK AURA AI</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 22px;
+      background: #07111f;
+      color: #eaf6ff;
+      font-family: Arial, sans-serif;
+    }
+    header { text-align: center; margin: 28px 0; }
+    h1 { color: #40d9ff; letter-spacing: 2px; }
+    .tagline { color: #9bb5c9; }
+    .card {
+      background: #101f32;
+      border: 1px solid #25415b;
+      border-radius: 16px;
+      padding: 20px;
+      margin: 18px 0;
+    }
+    input, button {
+      width: 100%;
+      padding: 14px;
+      margin-top: 12px;
+      border-radius: 10px;
+      font-size: 16px;
+    }
+    input {
+      background: #07111f;
+      color: white;
+      border: 1px solid #34516c;
+    }
+    button {
+      background: #25c9ef;
+      color: #06121e;
+      font-weight: bold;
+      border: none;
+    }
+    #status { color: #a9c4d8; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>HK AURA AI</h1>
+    <p class="tagline">One Vision. One Intelligence.</p>
+  </header>
+
+  <section class="card">
+    <h3>Visual Intelligence</h3>
+    <p>Select a video or image to begin.</p>
+    <input type="file" id="media" accept="image/*,video/*">
+  </section>
+
+  <section class="card">
+    <h3>Ask AURA</h3>
+    <input id="query" type="text"
+      placeholder="Search: person carrying a bag...">
+    <button onclick="analyse()">Analyse with AURA</button>
+    <p id="status">AURA system ready.</p>
+  </section>
+
+  <script>
+    function analyse() {
+      const file = document.getElementById("media").files[0];
+      const query = document.getElementById("query").value.trim();
+      const status = document.getElementById("status");
+
+      if (!file) {
+        status.textContent = "Please select an image or video.";
+        return;
+      }
+      if (!query) {
+        status.textContent = "Please enter a search query.";
+        return;
+      }
+
+      status.textContent =
+        "Media selected. AI backend connection is the next step.";
+    }
+  </script>
+</body>
+</html>
