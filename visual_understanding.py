@@ -1,11 +1,15 @@
 
 # ============================================================
 # HK AURA AI — VISUAL UNDERSTANDING ENGINE
+# VERSION 2.0
 # ONE VISION. ONE INTELLIGENCE.
 # ============================================================
 
 from typing import Any, Dict, List
+
 import numpy as np
+import cv2
+
 from PIL import Image
 
 from object_detection import detect_objects
@@ -13,63 +17,94 @@ from relationship_analysis import analyze_relationships
 from aura_intelligence import understand_search_request
 
 
+# ============================================================
+# IMAGE PREPARATION
+# ============================================================
+
 def prepare_visual_input(image):
-    """Convert supported images into OpenCV BGR format."""
 
     if image is None:
         return None
 
     if isinstance(image, Image.Image):
-        return np.array(image.convert("RGB"))[:, :, ::-1].copy()
+        rgb = np.array(image.convert("RGB"))
+        return cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
 
     if isinstance(image, np.ndarray):
+
         if image.size == 0:
             return None
 
         if len(image.shape) == 2:
-            import cv2
-            return cv2.cvtColor(image, cv2.COLOR_GRAY2BGR)
+            return cv2.cvtColor(
+                image,
+                cv2.COLOR_GRAY2BGR
+            )
 
-        if image.shape[2] == 4:
-            import cv2
-            return cv2.cvtColor(image, cv2.COLOR_BGRA2BGR)
+        if len(image.shape) == 3:
 
-        return image.copy()
+            if image.shape[2] == 4:
+                return cv2.cvtColor(
+                    image,
+                    cv2.COLOR_BGRA2BGR
+                )
+
+            if image.shape[2] == 3:
+                return image.copy()
 
     return None
 
 
+# ============================================================
+# OBJECT DETECTION
+# ============================================================
+
 def detect_visual_objects(image, confidence=0.25):
-    """Detect objects supported by the configured YOLO model."""
 
     try:
+
         detections = detect_objects(
             image,
             confidence=confidence
         )
 
-        return detections if isinstance(detections, list) else []
+        if isinstance(detections, list):
+            return detections
 
-    except Exception as error:
         return []
 
-
-def build_visual_relationships(detections):
-    """Calculate spatial relationships between detected objects."""
-
-    try:
-        return analyze_relationships(detections)
     except Exception:
         return []
 
 
+# ============================================================
+# SPATIAL RELATIONSHIP ANALYSIS
+# ============================================================
+
+def build_visual_relationships(detections):
+
+    try:
+        return analyze_relationships(detections)
+
+    except Exception:
+        return []
+
+
+# ============================================================
+# VISUAL SUMMARY
+# ============================================================
+
 def extract_visual_summary(image, detections):
-    """Return basic image properties and detected labels."""
 
     height, width = image.shape[:2]
 
     labels = sorted({
-        str(item.get("object", item.get("label", "unknown")))
+        str(
+            item.get(
+                "object",
+                item.get("label", "unknown")
+            )
+        )
         for item in detections
     })
 
@@ -86,8 +121,68 @@ def extract_visual_summary(image, detections):
     }
 
 
+# ============================================================
+# MAIN VISUAL UNDERSTANDING FUNCTION
+# ============================================================
+
+def analyze_visual_content(image, query=None):
+
+    image = prepare_visual_input(image)
+
+    if image is None:
+
+        return {
+            "success": False,
+            "error": "Invalid or unsupported image",
+            "objects": [],
+            "relationships": [],
+            "summary": {},
+            "limitations": []
+        }
+
+    detections = detect_visual_objects(image)
+
+    relationships = build_visual_relationships(
+        detections
+    )
+
+    summary = extract_visual_summary(
+        image,
+        detections
+    )
+
+    search_request = {}
+
+    if query:
+
+        try:
+            search_request = understand_search_request(
+                query
+            )
+
+        except Exception:
+            search_request = {}
+
+    return {
+        "success": True,
+        "objects": detections,
+        "relationships": relationships,
+        "summary": summary,
+        "search_request": search_request,
+        "limitations": [
+            "Object detection is limited to supported model classes.",
+            "Spatial proximity does not prove physical interaction.",
+            "Actions and clothing attributes need separate verification.",
+            "Internal emotions, identity and gender are not inferred."
+        ]
+    }
+
+
+# ============================================================
+# VIDEO FRAME ANALYSIS
+# ============================================================
+
 def analyze_video_frames(frames, query=None):
-    """Analyse extracted video frames safely."""
 
     results = []
 
@@ -96,6 +191,7 @@ def analyze_video_frames(frames, query=None):
         image = frame
 
         if isinstance(frame, dict):
+
             image = frame.get("image")
 
             if image is None:
@@ -112,56 +208,30 @@ def analyze_video_frames(frames, query=None):
             query=query
         )
 
-        if analysis["success"]:
+        if analysis.get("success"):
+
             results.append({
                 "frame_index": index,
                 "analysis": analysis
             })
 
     return results
-        
 
+
+# ============================================================
+# MODULE HEALTH CHECK
+# ============================================================
+
+def visual_engine_status():
 
     return {
-        "success": True,
-        "objects": detections,
-        "relationships": relationships,
-        "summary": summary,
-        "search_request": search_request,
-        "limitations": [
-            "Object detection is limited to supported model classes.",
-            "Spatial proximity does not prove physical interaction.",
-            "Actions and clothing attributes require separate verification.",
-            "Internal emotions, identity and gender are not inferred."
-        ]
+        "engine": "HK AURA AI Visual Understanding Engine",
+        "version": "2.0",
+        "object_detection": callable(detect_objects),
+        "relationship_analysis": callable(analyze_relationships),
+        "query_understanding": callable(
+            understand_search_request
+        ),
+        "status": "ready"
     }
-
-
-def analyze_video_frames(frames, query=None):
-    """Analyse a collection of extracted video frames."""
-
-    results = []
-
-    for index, frame in enumerate(frames):
-
-        image = frame
-
-        if isinstance(frame, dict):
-            image = (
-                frame.get("image")
-                or frame.get("frame")
-                or frame.get("img")
-            )
-
-        analysis = analyze_visual_content(
-            image,
-            query=query
-        )
-
-        if analysis["success"]:
-            results.append({
-                "frame_index": index,
-                "analysis": analysis
-            })
-
-    return results
+    
