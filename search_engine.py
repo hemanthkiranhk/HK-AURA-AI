@@ -1,32 +1,34 @@
 
 # ============================================================
 # HK AURA AI — UNIFIED VISUAL SEARCH ENGINE
-# VERSION 3.0
-# ===========================================================from relationship_analysis import analyze_relationships=
+# VERSION 3.1
+# ============================================================
+
 import numpy as np
+
 from PIL import Image
-from object_detection 
-import detect_objects
 from typing import Any, Dict, List
 
-from semantic_search import search_video_frames
+from relationship_analysis import analyze_relationships
+from object_detection import detect_objects
+
+from semantic_search import (
+    search_video_frames,
+    get_frame_image
+)
+
 from aura_intelligence import (
     understand_search_request,
-    analyze_image,
-    evaluate_object_evidence
+    analyze_image
 )
+
 from pose_verification import PoseVerifier
 
-
-# ============================================================
-# INITIALIZATION
-# ============================================================
 
 _pose_verifier = None
 
 
 def get_pose_verifier():
-
     global _pose_verifier
 
     if _pose_verifier is None:
@@ -39,8 +41,8 @@ def get_pose_verifier():
 # QUERY UNDERSTANDING
 # ============================================================
 
-
 def prepare_search_request(query):
+
     request = understand_search_request(query)
 
     if not isinstance(request, dict):
@@ -55,8 +57,7 @@ def prepare_search_request(query):
     if not isinstance(activities, list):
         activities = []
 
-    query_lower = query.lower()
-    words = set(query_lower.split())
+    words = set(str(query).lower().split())
 
     person_terms = {
         "person", "people", "human", "man", "woman",
@@ -67,17 +68,15 @@ def prepare_search_request(query):
         "standing", "stand", "stands", "standstill"
     }
 
-    if words.intersection(person_terms) and "person" not in objects:
-        objects.append("person")
-
-    standing_requested = bool(words.intersection(standing_terms))
+    if words.intersection(person_terms):
+        if "person" not in objects:
+            objects.append("person")
 
     return {
         "objects": objects,
         "activities": activities,
-        "standing": standing_requested
+        "standing": bool(words.intersection(standing_terms))
     }
-    
 
 
 # ============================================================
@@ -94,9 +93,10 @@ def verify_objects(image, requested_objects):
             "reason": "No object filter requested"
         }
 
-    # Convert image to OpenCV BGR format.
     if isinstance(image, Image.Image):
-        image = np.array(image.convert("RGB"))[:, :, ::-1].copy()
+        image = np.array(
+            image.convert("RGB")
+        )[:, :, ::-1].copy()
 
     if not isinstance(image, np.ndarray):
         return {
@@ -106,7 +106,10 @@ def verify_objects(image, requested_objects):
             "reason": "Unsupported image format"
         }
 
-    detections = detect_objects(image, confidence=0.25)
+    detections = detect_objects(
+        image,
+        confidence=0.25
+    )
 
     detected = {
         str(item.get("object", item.get("label", ""))).lower()
@@ -121,7 +124,10 @@ def verify_objects(image, requested_objects):
         "girl": {"person"},
         "boy": {"person"},
         "bag": {"handbag", "backpack", "suitcase"},
-        "vehicle": {"car", "bus", "truck", "motorcycle", "bicycle"}
+        "vehicle": {
+            "car", "bus", "truck",
+            "motorcycle", "bicycle"
+        }
     }
 
     missing = []
@@ -130,12 +136,12 @@ def verify_objects(image, requested_objects):
 
         requested = str(requested).lower().strip()
 
-        accepted_labels = aliases.get(
+        accepted = aliases.get(
             requested,
             {requested}
         )
 
-        if not detected.intersection(accepted_labels):
+        if not detected.intersection(accepted):
             missing.append(requested)
 
     return {
@@ -148,7 +154,6 @@ def verify_objects(image, requested_objects):
             else "Some requested objects were not detected"
         )
     }
-    
 
 
 # ============================================================
@@ -166,14 +171,17 @@ def verify_posture(image, standing_requested):
 
     try:
 
+        if isinstance(image, Image.Image):
+            image = np.array(
+                image.convert("RGB")
+            )[:, :, ::-1].copy()
+
         verifier = get_pose_verifier()
 
         result = verifier.verify_standing(image)
 
         return {
-            "verified": bool(
-                result.get("verified", False)
-            ),
+            "verified": bool(result.get("verified", False)),
             "checked": True,
             "reason": result.get(
                 "reason",
@@ -210,8 +218,6 @@ def unified_visual_search(
 
     request = prepare_search_request(query)
 
-    # Combine automatically identified objects and
-    # objects explicitly requested by the caller.
     objects = list(request["objects"])
 
     if required_objects:
@@ -228,7 +234,6 @@ def unified_visual_search(
     if require_standing is not None:
         standing_requested = bool(require_standing)
 
-    # Step 1: Semantic candidate retrieval.
     candidates = search_video_frames(
         query=query,
         frames=frames,
@@ -238,7 +243,6 @@ def unified_visual_search(
 
     final_results = []
 
-    # Step 2: Verify each candidate.
     for candidate in candidates:
 
         image = candidate.get("image")
@@ -246,32 +250,24 @@ def unified_visual_search(
         if image is None:
             continue
 
-        
-        # Step 3: Object verification.
         object_result = verify_objects(
             image,
             objects
         )
 
-        # Step 4: Detailed spatial relationship analysis.
+        if objects and not object_result["verified"]:
+            continue
+
         image_analysis = analyze_image(image)
 
         detections = image_analysis.get("objects", [])
 
-        relationships = analyze_relationships(
-            detections
-        )
+        relationships = analyze_relationships(detections)
 
-        # Step 5: Posture verification.
         posture_result = verify_posture(
             image,
             standing_requested
-    )
-        
-
-        # Reject candidates that fail requested checks.
-        if objects and not object_result["verified"]:
-            continue
+        )
 
         if standing_requested and not posture_result["verified"]:
             continue
@@ -279,18 +275,15 @@ def unified_visual_search(
         result = dict(candidate)
 
         result["object_verification"] = object_result
-
         result["posture"] = posture_result
         result["relationships"] = relationships
 
-        result["object_verified"] = (
-            object_result["verified"]
-            if objects else False
+        result["object_verified"] = bool(
+            objects and object_result["verified"]
         )
 
-        result["posture_verified"] = (
-            posture_result["verified"]
-            if standing_requested else False
+        result["posture_verified"] = bool(
+            standing_requested and posture_result["verified"]
         )
 
         result["verification_status"] = (
@@ -305,11 +298,8 @@ def unified_visual_search(
 
         final_results.append(result)
 
-    # Step 5: Sort by semantic similarity.
     final_results.sort(
-        key=lambda item: float(
-            item.get("similarity", 0)
-        ),
+        key=lambda item: float(item.get("similarity", 0)),
         reverse=True
     )
 
