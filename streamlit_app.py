@@ -1975,122 +1975,83 @@ if aura_rows:
         # DETECTION FRAME GALLERY
         # ----------------------------------------------------
 
-        st.divider()
+        # ============================================================
+# FRAME GALLERY
+# ============================================================
 
-        st.subheader("🖼️ Detection Frame Gallery")
+st.divider()
+st.subheader("🖼️ Analysed Frame Gallery")
 
-                gallery_frames = []
+gallery_frames = []
 
-        for frame_record in gallery_records:
+for frame_record in gallery_records:
 
-            if not isinstance(frame_record, dict):
-                continue
+    if not isinstance(frame_record, dict):
+        continue
 
-            frame_objects = safe_list(
-                frame_record.get("objects")
+    frame_objects = safe_list(
+        frame_record.get("objects")
+    )
+
+    frame_video = safe_text(
+        frame_record.get("video")
+    )
+
+    object_names = {
+        safe_text(
+            item.get("object")
+            or item.get("label")
+            or item.get("class_name")
+        )
+        for item in frame_objects
+        if isinstance(item, dict)
+    }
+
+    if selected_videos and frame_video not in selected_videos:
+        continue
+
+    if selected_objects and not object_names.intersection(
+        selected_objects
+    ):
+        continue
+
+    image = frame_record.get("image")
+
+    if image is None:
+        image = frame_record.get("frame")
+
+    if image is None:
+        continue
+
+    gallery_frames.append((frame_record, image))
+
+
+if gallery_frames:
+
+    gallery_limit = min(
+        len(gallery_frames),
+        100
+    )
+
+    for index, (record, image) in enumerate(
+        gallery_frames[:gallery_limit]
+    ):
+
+        with st.container(border=True):
+
+            st.image(
+                image,
+                caption=f"Frame {index + 1}",
+                use_container_width=True
             )
 
-            frame_video = safe_text(
-                frame_record.get("video")
+            st.caption(
+                f"Video: {safe_text(record.get('video'))}"
             )
 
-            object_names = {
-                safe_text(
-                    item.get("object")
-                    or item.get("label")
-                    or item.get("class_name")
-                )
-                for item in frame_objects
-                if isinstance(item, dict)
-            }
+else:
 
-            if selected_videos and frame_video not in selected_videos:
-                continue
-
-            if selected_objects and not (
-                object_names.intersection(selected_objects)
-            ):
-                continue
-
-            image = frame_record.get("image")
-
-            if image is None:
-                image = frame_record.get("frame")
-
-            if image is None:
-                continue
-
-            gallery_frames.append(
-                (frame_record, image)
-            )
-
-        if gallery_frames:
-
-            gallery_limit = min(
-                MAX_GALLERY_IMAGES,
-                len(gallery_frames)
-            )
-
-            gallery_frames = gallery_frames[
-                :gallery_limit
-            ]
-
-            gallery_columns = st.columns(3)
-
-            for index, (record, image) in enumerate(
-                gallery_frames
-            ):
-
-                with gallery_columns[index % 3]:
-
-                    st.image(
-                        image,
-                        channels="BGR",
-                        use_container_width=True
-                    )
-
-                    st.caption(
-                        f"Video: {safe_text(record.get('video'))}"
-                    )
-
-                    st.caption(
-                        "Timestamp: "
-                        + safe_timestamp(
-                            record.get("timestamp")
-                        )
-                    )
-
-                    object_labels = []
-
-                    for item in safe_list(
-                        record.get("objects")
-                    ):
-
-                        if isinstance(item, dict):
-
-                            object_labels.append(
-                                safe_text(
-                                    item.get("object")
-                                    or item.get("label")
-                                    or item.get("class_name")
-                                )
-                            )
-
-                    st.caption(
-                        "Objects: "
-                        + (
-                            ", ".join(object_labels)
-                            if object_labels
-                            else "None"
-                        )
-                    )
-
-        else:
-
-            st.info(
-                "No detection frames match the current filters."
-            )
-
+    st.info("No frames match the selected gallery filters.")
         # ----------------------------------------------------
         # CSV EXPORT
         # ----------------------------------------------------
