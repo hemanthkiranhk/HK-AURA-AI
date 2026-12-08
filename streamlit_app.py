@@ -2014,10 +2014,10 @@ if aura_rows:
             ):
                 continue
 
-            image = (
-                frame_record.get("image")
-                or frame_record.get("frame")
-            )
+            image = frame_record.get("image")
+
+if image is None:
+    image = frame_record.get("frame")
 
             if image is None:
                 continue
