@@ -1,18 +1,22 @@
 
 # ============================================================
 # HK HYPERTECH — AURA AI
-# UNIVERSAL SEMANTIC VISUAL SEARCH ENGINE
-# VERSION 4.0
+# ADVANCED SEMANTIC VISUAL RETRIEVAL ENGINE
+# VERSION 5.0
 # ============================================================
 
+from __future__ import annotations
+
+import re
+from typing import Any, Dict, List, Optional, Tuple
+
+import numpy as np
 import streamlit as st
 import torch
 import torch.nn.functional as F
-import numpy as np
 
 from PIL import Image
 from transformers import CLIPModel, CLIPProcessor
-from typing import Any, Dict, List, Optional
 
 
 # ============================================================
@@ -25,6 +29,13 @@ BATCH_SIZE = 8
 
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 
+ENGINE_NAME = "AURA CLIP Semantic Retrieval"
+ENGINE_VERSION = "5.0"
+
+
+# ============================================================
+# OBJECT VOCABULARY
+# ============================================================
 
 OBJECT_GROUPS = {
     "person": [
@@ -51,11 +62,34 @@ OBJECT_GROUPS = {
 
 
 # ============================================================
+# TEXT NORMALIZATION
+# ============================================================
+
+def normalize_query(query: Any) -> str:
+    """Normalize a natural-language search query."""
+
+    if query is None:
+        return ""
+
+    query = str(query).strip().lower()
+
+    query = re.sub(r"\s+", " ", query)
+
+    return query
+
+
+# ============================================================
 # MODEL LOADING
 # ============================================================
 
 @st.cache_resource(show_spinner="Loading AURA visual intelligence...")
-def load_clip_model():
+def load_clip_model() -> Tuple[Any, Any]:
+    """
+    Load and cache the CLIP model.
+
+    Model downloads require an available network connection
+    on the first load.
+    """
 
     processor = CLIPProcessor.from_pretrained(
         MODEL_NAME
@@ -71,11 +105,32 @@ def load_clip_model():
     return processor, model
 
 
+def get_engine_status() -> Dict[str, Any]:
+    """Return model configuration and runtime information."""
+
+    return {
+        "engine": ENGINE_NAME,
+        "version": ENGINE_VERSION,
+        "model": MODEL_NAME,
+        "device": DEVICE,
+        "batch_size": BATCH_SIZE,
+        "available": True
+    }
+
+
 # ============================================================
 # IMAGE PREPARATION
 # ============================================================
 
-def prepare_image(image: Any) -> Optional[Image.Image]:
+def prepare_image(
+    image: Any
+) -> Optional[Image.Image]:
+    """
+    Convert supported image formats into RGB PIL images.
+
+    NumPy arrays are interpreted as OpenCV BGR/BGRA images.
+    PIL images are interpreted as normal RGB-compatible images.
+    """
 
     if image is None:
         return None
@@ -83,50 +138,85 @@ def prepare_image(image: Any) -> Optional[Image.Image]:
     try:
 
         if isinstance(image, Image.Image):
+
             return image.convert("RGB")
 
-        if isinstance(image, np.ndarray):
+        if not isinstance(image, np.ndarray):
+            return None
 
-            if image.size == 0:
-                return None
+        if image.size == 0:
+            return None
 
-            array = image
+        array = image
 
-            if array.ndim == 2:
-                return Image.fromarray(
-                    array.astype(np.uint8)
-                ).convert("RGB")
-
-            if array.ndim != 3:
-                return None
-
-            if array.shape[2] == 1:
-                array = array[:, :, 0]
-
-                return Image.fromarray(
-                    array.astype(np.uint8)
-                ).convert("RGB")
-
-            if array.shape[2] == 4:
-                array = array[:, :, :3]
-
-            if array.shape[2] != 3:
-                return None
-
-            # OpenCV images are BGR.
-            # Convert to RGB for CLIP.
-            array = array[:, :, ::-1]
-
-            array = np.ascontiguousarray(array)
+        if array.ndim == 2:
 
             if array.dtype != np.uint8:
+
+                if np.issubdtype(array.dtype, np.floating):
+                    if np.nanmax(array) <= 1.0:
+                        array = array * 255.0
+
+                array = np.nan_to_num(
+                    array,
+                    nan=0.0,
+                    posinf=255.0,
+                    neginf=0.0
+                )
+
                 array = np.clip(
                     array, 0, 255
                 ).astype(np.uint8)
 
             return Image.fromarray(array).convert("RGB")
 
-        return None
+        if array.ndim != 3:
+            return None
+
+        if array.shape[2] == 1:
+
+            array = array[:, :, 0]
+
+            return prepare_image(array)
+
+        if array.shape[2] == 4:
+
+            array = array[:, :, :3]
+
+        if array.shape[2] != 3:
+            return None
+
+        if array.dtype != np.uint8:
+
+            if np.issubdtype(array.dtype, np.floating):
+
+                finite_values = array[
+                    np.isfinite(array)
+                ]
+
+                if finite_values.size == 0:
+                    return None
+
+                if finite_values.max() <= 1.0:
+                    array = array * 255.0
+
+            array = np.nan_to_num(
+                array,
+                nan=0.0,
+                posinf=255.0,
+                neginf=0.0
+            )
+
+            array = np.clip(
+                array, 0, 255
+            ).astype(np.uint8)
+
+        # OpenCV BGR -> RGB.
+        array = array[:, :, ::-1]
+
+        array = np.ascontiguousarray(array)
+
+        return Image.fromarray(array).convert("RGB")
 
     except Exception:
         return None
@@ -139,6 +229,7 @@ def prepare_image(image: Any) -> Optional[Image.Image]:
 def get_frame_image(
     frame: Any
 ) -> Optional[Any]:
+    """Extract the original image from supported frame formats."""
 
     if isinstance(frame, dict):
 
@@ -163,25 +254,37 @@ def get_frame_image(
 def get_frame_metadata(
     frame: Any
 ) -> Dict[str, Any]:
+    """Extract source video and timestamp information."""
 
     if not isinstance(frame, dict):
+
         return {
             "video": "Unknown video",
             "timestamp": 0
         }
 
-    return {
-        "video": frame.get(
-            "video",
-            frame.get(
-                "video_name",
-                "Unknown video"
-            )
-        ),
-        "timestamp": frame.get(
-            "timestamp",
-            frame.get("time", 0)
+    video = frame.get(
+        "video",
+        frame.get(
+            "video_name",
+            "Unknown video"
         )
+    )
+
+    timestamp = frame.get(
+        "timestamp",
+        frame.get("time", 0)
+    )
+
+    if video is None:
+        video = "Unknown video"
+
+    if timestamp is None:
+        timestamp = 0
+
+    return {
+        "video": str(video),
+        "timestamp": timestamp
     }
 
 
@@ -192,19 +295,27 @@ def get_frame_metadata(
 def build_search_prompts(
     query: str
 ) -> List[str]:
+    """
+    Generate multiple semantic descriptions.
 
-    query = str(query or "").strip()
+    This helps CLIP compare the query against different
+    natural-language descriptions of a visual scene.
+    """
+
+    query = normalize_query(query)
 
     if not query:
         return []
 
-    return [
+    prompts = [
         query,
         f"A video frame showing {query}",
         f"A photograph of {query}",
         f"A scene containing {query}",
         f"A camera image showing {query}"
     ]
+
+    return list(dict.fromkeys(prompts))
 
 
 # ============================================================
@@ -215,7 +326,11 @@ def encode_text_prompts(
     prompts: List[str],
     processor,
     model
-):
+) -> torch.Tensor:
+    """Convert text prompts into normalized CLIP embeddings."""
+
+    if not prompts:
+        raise ValueError("No valid text prompts supplied.")
 
     inputs = processor(
         text=prompts,
@@ -252,7 +367,11 @@ def encode_image_batch(
     images: List[Image.Image],
     processor,
     model
-):
+) -> torch.Tensor:
+    """Generate normalized image embeddings for a batch."""
+
+    if not images:
+        raise ValueError("No valid images supplied.")
 
     inputs = processor(
         images=images,
@@ -286,8 +405,17 @@ def encode_image_batch(
 def get_required_object_groups(
     query: str
 ) -> List[str]:
+    """
+    Identify object categories using phrase-aware matching.
 
-    query = str(query or "").lower()
+    Word boundaries prevent accidental matches such as
+    matching 'car' inside an unrelated word.
+    """
+
+    query = normalize_query(query)
+
+    if not query:
+        return []
 
     required = []
 
@@ -295,7 +423,15 @@ def get_required_object_groups(
 
         for synonym in synonyms:
 
-            if synonym in query:
+            escaped = re.escape(synonym.lower())
+
+            pattern = (
+                r"(?<!\w)"
+                + escaped
+                + r"(?!\w)"
+            )
+
+            if re.search(pattern, query):
 
                 required.append(label)
                 break
@@ -304,14 +440,18 @@ def get_required_object_groups(
 
 
 # ============================================================
-# TEXT FEATURE ENSEMBLE
+# QUERY EMBEDDING ENSEMBLE
 # ============================================================
 
 def create_query_embedding(
     query: str,
     processor,
     model
-):
+) -> Optional[torch.Tensor]:
+    """
+    Build one normalized query representation from
+    multiple natural-language prompt embeddings.
+    """
 
     prompts = build_search_prompts(query)
 
@@ -324,15 +464,13 @@ def create_query_embedding(
         model
     )
 
-    # Average prompt embeddings to reduce dependence
-    # on a single wording template.
     query_embedding = text_features.mean(
         dim=0,
         keepdim=True
     )
 
     return F.normalize(
-        query_embedding,
+        query_embedding.float(),
         p=2,
         dim=-1
     )
@@ -343,11 +481,17 @@ def create_query_embedding(
 # ============================================================
 
 def process_frame_batch(
-    images,
+    images: List[Image.Image],
     processor,
     model,
-    query_embedding
-):
+    query_embedding: torch.Tensor
+) -> torch.Tensor:
+    """
+    Compare a batch of images against the query embedding.
+
+    Returned values are cosine similarities, not calibrated
+    probabilities or verified detection confidence.
+    """
 
     image_features = encode_image_batch(
         images,
@@ -363,7 +507,103 @@ def process_frame_batch(
 
 
 # ============================================================
-# MAIN SEMANTIC SEARCH
+# RESULT CONSTRUCTION
+# ============================================================
+
+def build_candidate_result(
+    query: str,
+    frame_info: Dict[str, Any],
+    similarity: float
+) -> Dict[str, Any]:
+    """Create a backward-compatible semantic candidate."""
+
+    original_frame = frame_info["frame"]
+
+    metadata = get_frame_metadata(
+        original_frame
+    )
+
+    original_index = frame_info["index"]
+
+    return {
+
+        "index": original_index,
+
+        "frame_index": original_index,
+
+        "video": metadata["video"],
+
+        "timestamp": metadata["timestamp"],
+
+        "similarity": float(similarity),
+
+        # Preserve the original source image.
+        "image": frame_info["raw_image"],
+
+        "query": query,
+
+        "verification_status": (
+            "Semantic candidate — "
+            "independent verification pending"
+        ),
+
+        "verified_objects": [],
+
+        "semantic_match": True,
+
+        "object_verified": False,
+
+        "posture_verified": False,
+
+        "activity_verified": False,
+
+        "attribute_verified": False,
+
+        "relationship_verified": False,
+
+        "retrieval_engine": ENGINE_NAME,
+
+        "retrieval_version": ENGINE_VERSION,
+
+        "score_type": "cosine_similarity"
+
+    }
+
+
+# ============================================================
+# SAFE SINGLE-FRAME RECOVERY
+# ============================================================
+
+def process_single_frame(
+    image: Image.Image,
+    processor,
+    model,
+    query_embedding: torch.Tensor
+) -> Optional[float]:
+    """Recover a frame when batch inference fails."""
+
+    try:
+
+        scores = process_frame_batch(
+            [image],
+            processor,
+            model,
+            query_embedding
+        )
+
+        score = float(scores[0].item())
+
+        if not np.isfinite(score):
+            return None
+
+        return score
+
+    except Exception:
+        return None
+
+
+# ============================================================
+# MAIN SEMANTIC VISUAL SEARCH
 # ============================================================
 
 def search_video_frames(
@@ -372,20 +612,46 @@ def search_video_frames(
     top_k: int = 50,
     minimum_similarity: float = 0.0
 ) -> List[Dict[str, Any]]:
+    """
+    Search video frames using natural-language CLIP retrieval.
 
-    query = str(query or "").strip()
+    Pipeline:
+        1. Validate query and input.
+        2. Load cached CLIP model.
+        3. Generate query embedding.
+        4. Prepare source frames batch by batch.
+        5. Calculate cosine similarities.
+        6. Recover failed batches frame by frame.
+        7. Rank and return candidates.
 
-    if not query or not isinstance(frames, list):
+    Important:
+        This engine performs semantic retrieval.
+        It does not independently prove objects, actions,
+        clothing attributes, or relationships.
+    """
+
+    query = normalize_query(query)
+
+    if not query:
+        return []
+
+    if not isinstance(frames, list):
         return []
 
     if not frames:
         return []
 
+    # --------------------------------------------------------
+    # VALIDATE SEARCH SETTINGS
+    # --------------------------------------------------------
+
     try:
+
+        top_k = int(top_k)
 
         top_k = max(
             1,
-            min(int(top_k), len(frames))
+            min(top_k, len(frames))
         )
 
         minimum_similarity = float(
@@ -395,11 +661,10 @@ def search_video_frames(
         if not np.isfinite(minimum_similarity):
             return []
 
-        # Cosine similarity can be negative.
         if not -1.0 <= minimum_similarity <= 1.0:
             return []
 
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return []
 
     # --------------------------------------------------------
@@ -419,7 +684,7 @@ def search_video_frames(
         return []
 
     # --------------------------------------------------------
-    # CREATE QUERY EMBEDDING
+    # GENERATE QUERY EMBEDDING
     # --------------------------------------------------------
 
     try:
@@ -442,52 +707,71 @@ def search_video_frames(
         return []
 
     # --------------------------------------------------------
-    # PREPARE ORIGINAL FRAMES
+    # PREPARE FRAME REFERENCES
     # --------------------------------------------------------
 
     valid_frames = []
-
-    valid_images = []
 
     for index, frame in enumerate(frames):
 
         raw_image = get_frame_image(frame)
 
-        image = prepare_image(raw_image)
-
-        if image is None:
+        if raw_image is None:
             continue
 
         valid_frames.append({
+
             "index": index,
+
             "frame": frame,
+
             "raw_image": raw_image
+
         })
 
-        valid_images.append(image)
-
-    if not valid_images:
+    if not valid_frames:
         return []
 
     # --------------------------------------------------------
-    # BATCH IMAGE PROCESSING
+    # BATCH PROCESSING
     # --------------------------------------------------------
 
     results = []
 
     for start in range(
         0,
-        len(valid_images),
+        len(valid_frames),
         BATCH_SIZE
     ):
-
-        batch_images = valid_images[
-            start:start + BATCH_SIZE
-        ]
 
         batch_frames = valid_frames[
             start:start + BATCH_SIZE
         ]
+
+        batch_images = []
+
+        batch_valid_frames = []
+
+        # Convert only the current batch.
+        for frame_info in batch_frames:
+
+            image = prepare_image(
+                frame_info["raw_image"]
+            )
+
+            if image is None:
+                continue
+
+            batch_images.append(image)
+
+            batch_valid_frames.append(frame_info)
+
+        if not batch_images:
+            continue
+
+        # ----------------------------------------------------
+        # NORMAL BATCH INFERENCE
+        # ----------------------------------------------------
 
         try:
 
@@ -508,121 +792,104 @@ def search_video_frames(
                 if similarity < minimum_similarity:
                     continue
 
-                frame_info = batch_frames[position]
-
-                original_index = frame_info["index"]
-
-                original_frame = frame_info["frame"]
-
-                metadata = get_frame_metadata(
-                    original_frame
+                result = build_candidate_result(
+                    query,
+                    batch_valid_frames[position],
+                    similarity
                 )
 
-                results.append({
+                results.append(result)
 
-                    # Both keys are retained for compatibility.
-                    "index": original_index,
-                    "frame_index": original_index,
+        except Exception:
 
-                    "video": metadata["video"],
+            # ------------------------------------------------
+            # INDIVIDUAL FRAME RECOVERY
+            # ------------------------------------------------
 
-                    "timestamp": metadata["timestamp"],
-
-                    "similarity": similarity,
-
-                    # Keep the actual source frame.
-                    # Search engine can analyse PIL or ndarray.
-                    "image": frame_info["raw_image"],
-
-                    "query": query,
-
-                    "verification_status": (
-                        "Semantic candidate — "
-                        "independent verification pending"
-                    ),
-
-                    "verified_objects": [],
-
-                    "semantic_match": True,
-
-                    "object_verified": False,
-
-                    "posture_verified": False,
-
-                    "activity_verified": False
-
-                })
-
-        except Exception as error:
-
-            # Recover individual frames if a batch fails.
             for position, image in enumerate(batch_images):
 
-                try:
+                similarity = process_single_frame(
+                    image,
+                    processor,
+                    model,
+                    query_embedding
+                )
 
-                    scores = process_frame_batch(
-                        [image],
-                        processor,
-                        model,
-                        query_embedding
-                    )
-
-                    similarity = float(
-                        scores[0].item()
-                    )
-
-                    if not np.isfinite(similarity):
-                        continue
-
-                    if similarity < minimum_similarity:
-                        continue
-
-                    frame_info = batch_frames[position]
-
-                    metadata = get_frame_metadata(
-                        frame_info["frame"]
-                    )
-
-                    results.append({
-
-                        "index": frame_info["index"],
-                        "frame_index": frame_info["index"],
-
-                        "video": metadata["video"],
-                        "timestamp": metadata["timestamp"],
-
-                        "similarity": similarity,
-
-                        "image": frame_info["raw_image"],
-
-                        "query": query,
-
-                        "verification_status": (
-                            "Semantic candidate — "
-                            "independent verification pending"
-                        ),
-
-                        "verified_objects": [],
-
-                        "semantic_match": True,
-
-                        "object_verified": False,
-                        "posture_verified": False,
-                        "activity_verified": False
-
-                    })
-
-                except Exception:
+                if similarity is None:
                     continue
 
+                if similarity < minimum_similarity:
+                    continue
+
+                result = build_candidate_result(
+                    query,
+                    batch_valid_frames[position],
+                    similarity
+                )
+
+                results.append(result)
+
     # --------------------------------------------------------
-    # RANK RESULTS
+    # RANK CANDIDATES
     # --------------------------------------------------------
 
     results.sort(
-        key=lambda item: item["similarity"],
+        key=lambda item: (
+            item["similarity"],
+            -item["frame_index"]
+        ),
         reverse=True
     )
 
+    # --------------------------------------------------------
+    # FINAL RESULTS
+    # --------------------------------------------------------
+
     return results[:top_k]
-                
+
+
+# ============================================================
+# ENGINE DIAGNOSTICS
+# ============================================================
+
+def semantic_search_status() -> Dict[str, Any]:
+    """Return semantic search engine diagnostics."""
+
+    return {
+
+        "success": True,
+
+        "engine": ENGINE_NAME,
+
+        "version": ENGINE_VERSION,
+
+        "model": MODEL_NAME,
+
+        "device": DEVICE,
+
+        "batch_size": BATCH_SIZE,
+
+        "supported_input": [
+            "PIL RGB images",
+            "NumPy OpenCV BGR images",
+            "NumPy grayscale images",
+            "Video frame dictionaries"
+        ],
+
+        "retrieval_method": (
+            "CLIP text-image embedding similarity"
+        ),
+
+        "verification": (
+            "Independent verification required"
+        ),
+
+        "score_interpretation": (
+            "Cosine similarity; not a probability"
+        )
+
+    }
+
+
+# ============================================================
+# END OF AURA SEMANTIC SEAR
