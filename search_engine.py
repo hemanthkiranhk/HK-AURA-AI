@@ -36,8 +36,8 @@ def get_pose_verifier():
 # QUERY UNDERSTANDING
 # ============================================================
 
-def prepare_search_request(query: str):
 
+def prepare_search_request(query):
     request = understand_search_request(query)
 
     if not isinstance(request, dict):
@@ -46,11 +46,35 @@ def prepare_search_request(query: str):
     objects = request.get("requested_objects", [])
     activities = request.get("requested_activities", [])
 
-    return {
-        "objects": objects if isinstance(objects, list) else [],
-        "activities": activities if isinstance(activities, list) else [],
-        "standing": "standing" in query.lower()
+    if not isinstance(objects, list):
+        objects = []
+
+    if not isinstance(activities, list):
+        activities = []
+
+    query_lower = query.lower()
+    words = set(query_lower.split())
+
+    person_terms = {
+        "person", "people", "human", "man", "woman",
+        "girl", "girls", "boy", "boys", "someone", "somebody"
     }
+
+    standing_terms = {
+        "standing", "stand", "stands", "standstill"
+    }
+
+    if words.intersection(person_terms) and "person" not in objects:
+        objects.append("person")
+
+    standing_requested = bool(words.intersection(standing_terms))
+
+    return {
+        "objects": objects,
+        "activities": activities,
+        "standing": standing_requested
+    }
+    
 
 
 # ============================================================
