@@ -2,10 +2,11 @@
 # ============================================================
 # HK AURA AI — UNIFIED VISUAL SEARCH ENGINE
 # VERSION 3.0
-# ============================================================
+# ===========================================================from relationship_analysis import analyze_relationships=
 import numpy as np
 from PIL import Image
-from object_detection import detect_objects
+from object_detection 
+import detect_objects
 from typing import Any, Dict, List
 
 from semantic_search import search_video_frames
@@ -245,17 +246,28 @@ def unified_visual_search(
         if image is None:
             continue
 
+        
         # Step 3: Object verification.
         object_result = verify_objects(
             image,
             objects
         )
 
-        # Step 4: Posture verification.
+        # Step 4: Detailed spatial relationship analysis.
+        image_analysis = analyze_image(image)
+
+        detections = image_analysis.get("objects", [])
+
+        relationships = analyze_relationships(
+            detections
+        )
+
+        # Step 5: Posture verification.
         posture_result = verify_posture(
             image,
             standing_requested
-        )
+    )
+        
 
         # Reject candidates that fail requested checks.
         if objects and not object_result["verified"]:
@@ -269,6 +281,7 @@ def unified_visual_search(
         result["object_verification"] = object_result
 
         result["posture"] = posture_result
+        result["relationships"] = relationships
 
         result["object_verified"] = (
             object_result["verified"]
