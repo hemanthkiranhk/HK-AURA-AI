@@ -1,13 +1,13 @@
-
 # ============================================================
 # HK HYPERTECH — AURA AI
 # UNIFIED VISUAL SEARCH ENGINE
-# VERSION 7.1
+# VERSION 7.2
 # ============================================================
 
 from __future__ import annotations
 
 import logging
+import math
 import re
 import threading
 
@@ -21,13 +21,9 @@ from semantic_search import (
     get_frame_image
 )
 
-from aura_intelligence import (
-    understand_search_request
-)
+from aura_intelligence import understand_search_request
 
-from visual_understanding import (
-    analyze_visual_content
-)
+from visual_understanding import analyze_visual_content
 
 from pose_verification import (
     PoseVerifier,
@@ -37,11 +33,11 @@ from pose_verification import (
 
 
 # ============================================================
-# CONFIGURATION
+# ENGINE CONFIGURATION
 # ============================================================
 
 ENGINE_NAME = "AURA Unified Visual Search"
-ENGINE_VERSION = "7.1"
+ENGINE_VERSION = "7.2"
 
 DEFAULT_MAXIMUM_RESULTS = 10
 DEFAULT_MINIMUM_SIMILARITY = 0.20
@@ -50,6 +46,11 @@ TEMPORAL_WINDOW_SECONDS = 2.0
 MAX_TEMPORAL_FRAMES = 24
 MIN_TEMPORAL_FRAMES = 3
 
+# Semantic retrieval examines the complete supplied frame set.
+# Detailed visual/pose verification is limited to the highest
+# ranked candidates to control processing time.
+MAX_VERIFICATION_CANDIDATES = 200
+
 LOGGER = logging.getLogger("AURA.SearchEngine")
 
 
@@ -57,32 +58,40 @@ LOGGER = logging.getLogger("AURA.SearchEngine")
 # SHARED POSE VERIFIER
 # ============================================================
 
-_pose_verifier = None
-_pose_verifier_lock = threading.RLock()
+_POSE_VERIFIER = None
+_POSE_LOCK = threading.RLock()
 
 
 def get_pose_verifier():
 
-    global _pose_verifier
+    global _POSE_VERIFIER
 
-    with _pose_verifier_lock:
+    with _POSE_LOCK:
 
-        if _pose_verifier is None:
-            _pose_verifier = PoseVerifier()
-
-        return _pose_verifier
-
-
-def close_search_engine():
-
-    global _pose_verifier
-
-    with _pose_verifier_lock:
-
-        if _pose_verifier is not None:
+        if _POSE_VERIFIER is None:
 
             try:
-                _pose_verifier.close()
+                _POSE_VERIFIER = PoseVerifier()
+
+            except Exception:
+                LOGGER.exception(
+                    "Pose verifier initialization failed."
+                )
+                _POSE_VERIFIER = None
+
+        return _POSE_VERIFIER
+
+
+def close_pose_verifier():
+
+    global _POSE_VERIFIER
+
+    with _POSE_LOCK:
+
+        if _POSE_VERIFIER is not None:
+
+            try:
+                _POSE_VERIFIER.close()
 
             except Exception:
                 LOGGER.exception(
@@ -90,28 +99,28 @@ def close_search_engine():
                 )
 
             finally:
-                _pose_verifier = None
+                _POSE_VERIFIER = None
 
 
 # ============================================================
-# SAFE HELPERS
+# SAFE VALUE HELPERS
 # ============================================================
 
-def _safe_float(value, default=None):
+def _safe_float(value, default=0.0):
 
     try:
-        number = float(value)
+        result = float(value)
 
-        if not np.isfinite(number):
+        if not math.isfinite(result):
             return default
 
-        return number
+        return result
 
     except (TypeError, ValueError, OverflowError):
         return default
 
 
-def _safe_int(value, default=None):
+def _safe_int(value, default=0):
 
     try:
         return int(value)
@@ -125,54 +134,67 @@ def _normalize_text(value):
     if value is None:
         return ""
 
-    return re.sub(
-        r"\s+",
+    text = str(value).lower().strip()
+
+    text = re.sub(
+        r"[^a-z0-9_\s-]",
         " ",
-        str(value).strip().lower()
+        text
     )
+
+    return re.sub(r"\s+", " ", text).strip()
 
 
 def _get_frame_image(frame):
 
     if isinstance(frame, dict):
 
-        return frame.get(
-            "image",
-            frame.get("frame")
+        image = (
+            frame.get("image")
+            or frame.get("frame")
+            or frame.get("original_image")
         )
+
+        if image is not None:
+            return image
 
     return frame
 
 
-def _get_frame_timestamp(frame, index):
+def _get_frame_timestamp(frame):
 
-    if isinstance(frame, dict):
+    if not isinstance(frame, dict):
+        return None
 
-        timestamp = _safe_float(
-            frame.get("timestamp")
-        )
+    value = (
+        frame.get("timestamp")
+        or frame.get("time")
+        or frame.get("seconds")
+    )
 
-        if timestamp is not None:
-            return timestamp
+    if value is None:
+        return None
 
-    return float(index)
+    timestamp = _safe_float(value, None)
+
+    if timestamp is None or timestamp < 0:
+        return None
+
+    return timestamp
 
 
 def _get_video_name(frame):
 
-    if isinstance(frame, dict):
+    if not isinstance(frame, dict):
+        return "Unknown video"
 
-        return str(
-            frame.get(
-                "video",
-                frame.get(
-                    "video_name",
-                    "unknown_video"
-                )
-            )
-        )
-
-    return "unknown_video"
+    return str(
+        frame.get("video")
+        or frame.get("video_name")
+        or frame.get("filename")
+        or frame.get("source")
+        or "Unknown video"
+    )
 
 
 def _is_valid_image(image):
@@ -180,80 +202,86 @@ def _is_valid_image(image):
     if image is None:
         return False
 
+    if hasattr(image, "size") and not isinstance(
+        image,
+        np.ndarray
+    ):
+
+        try:
+            return image.size > 0
+
+        except Exception:
+            return False
+
     if isinstance(image, np.ndarray):
 
         return (
-            image.size > 0
-            and image.ndim in (2, 3)
+            image.ndim in (2, 3)
+            and image.size > 0
         )
 
-    try:
-        return image.size > 0
-
-    except Exception:
-        return False
+    return False
 
 
 # ============================================================
-# ACTIVITY ALIASES
+# QUERY UNDERSTANDING
 # ============================================================
 
 ACTIVITY_ALIASES = {
 
     "walking": [
-        "walking",
         "walk",
-        "person walking",
-        "walking_like"
+        "walking",
+        "walks",
+        "strolling"
     ],
 
     "running": [
-        "running",
         "run",
-        "person running",
-        "running_like"
+        "running",
+        "jogging",
+        "jog"
     ],
 
     "waving": [
-        "waving",
         "wave",
-        "hand waving",
-        "arm waving",
-        "left_arm_waving_like",
-        "right_arm_waving_like"
+        "waving",
+        "waves",
+        "waving_like"
     ],
 
     "standing": [
+        "stand",
         "standing",
-        "person standing",
-        "standing_like"
+        "stands"
     ],
 
     "sitting": [
+        "sit",
         "sitting",
-        "seated",
-        "sitting_like"
+        "seated"
     ],
 
     "lying": [
+        "lie",
         "lying",
-        "lying down",
-        "lying_like"
+        "laying"
     ],
 
     "squatting": [
+        "squat",
         "squatting",
-        "squatting_like"
+        "crouching"
     ],
 
     "jumping": [
-        "jumping",
-        "jumping_like"
+        "jump",
+        "jumping"
     ],
 
     "falling": [
-        "falling",
-        "falling_like"
+        "fall",
+        "falling"
     ]
 }
 
@@ -261,110 +289,103 @@ ACTIVITY_ALIASES = {
 def _extract_activity_phrases(query):
 
     normalized = _normalize_text(query)
+    found = []
 
-    matches = []
+    for canonical, aliases in ACTIVITY_ALIASES.items():
 
-    for activity, phrases in ACTIVITY_ALIASES.items():
+        for alias in aliases:
 
-        for phrase in phrases:
+            if re.search(
+                r"\b" + re.escape(alias) + r"\b",
+                normalized
+            ):
 
-            pattern = (
-                r"(?<!\w)"
-                + re.escape(phrase)
-                + r"(?!\w)"
-            )
-
-            if re.search(pattern, normalized):
-
-                matches.append(activity)
+                found.append(canonical)
                 break
 
-    return list(dict.fromkeys(matches))
+    return list(dict.fromkeys(found))
 
-
-# ============================================================
-# END OF PART 1
-# ============================================================
-
-
-# ============================================================
-# QUERY UNDERSTANDING
-# ============================================================
 
 def prepare_search_request(query):
 
+    query = str(query or "").strip()
+
     normalized = _normalize_text(query)
 
-    request = {
-        "original_query": str(query or ""),
-        "normalized_query": normalized,
-        "activities": _extract_activity_phrases(normalized),
-        "required_objects": [],
-        "require_standing": None,
-        "parsed": {}
-    }
-
-    if not normalized:
-        return request
+    parsed = {}
 
     try:
 
-        parsed = understand_search_request(normalized)
-
-        if isinstance(parsed, dict):
-
-            request["parsed"] = parsed
-
-            activities = parsed.get(
-                "requested_activities",
-                parsed.get("activities", [])
-            )
-
-            if isinstance(activities, str):
-                activities = [activities]
-
-            if isinstance(activities, (list, tuple)):
-
-                request["activities"].extend(
-                    _normalize_text(item)
-                    for item in activities
-                    if _normalize_text(item)
-                )
-
-            objects = parsed.get(
-                "requested_objects",
-                parsed.get(
-                    "required_objects",
-                    parsed.get("objects", [])
-                )
-            )
-
-            if isinstance(objects, str):
-                objects = [objects]
-
-            if isinstance(objects, (list, tuple)):
-
-                request["required_objects"] = [
-                    _normalize_text(item)
-                    for item in objects
-                    if _normalize_text(item)
-                ]
-
-            request["require_standing"] = parsed.get(
-                "require_standing"
-            )
+        parsed = understand_search_request(query) or {}
 
     except Exception:
 
         LOGGER.exception(
-            "Query understanding failed."
+            "AURA query understanding failed."
         )
 
-    request["activities"] = list(
-        dict.fromkeys(request["activities"])
+    activities = (
+        parsed.get("requested_activities")
+        or parsed.get("activities")
+        or []
     )
 
-    return request
+    if isinstance(activities, str):
+        activities = [activities]
+
+    activities = [
+        _normalize_text(item)
+        for item in activities
+        if _normalize_text(item)
+    ]
+
+    activities.extend(
+        _extract_activity_phrases(query)
+    )
+
+    activities = list(dict.fromkeys(activities))
+
+    objects = (
+        parsed.get("requested_objects")
+        or parsed.get("objects")
+        or []
+    )
+
+    if isinstance(objects, str):
+        objects = [objects]
+
+    objects = [
+        _normalize_text(item)
+        for item in objects
+        if _normalize_text(item)
+    ]
+
+    return {
+
+        "original_query": query,
+
+        "normalized_query": (
+            parsed.get("normalized_query")
+            or normalized
+        ),
+
+        "activities": activities,
+
+        "required_objects": list(
+            dict.fromkeys(objects)
+        ),
+
+        "require_standing": (
+            "standing" in activities
+        ),
+
+        "parsed": parsed,
+
+        "query_type": parsed.get(
+            "query_type",
+            "combined_visual_search"
+        )
+    }
 
 
 # ============================================================
@@ -378,48 +399,62 @@ def _run_semantic_search(
     minimum_similarity
 ):
 
+    if not frames:
+        return []
+
+    # Search the entire supplied frame collection instead
+    # of restricting retrieval to the display result count.
+    retrieval_limit = len(frames)
+
     try:
 
-        results = search_video_frames(
+        candidates = search_video_frames(
             query=query,
             frames=frames,
-            top_k=maximum_results,
+            top_k=retrieval_limit,
             minimum_similarity=minimum_similarity
         )
-
-        if not isinstance(results, (list, tuple)):
-            return []
-
-        normalized = []
-
-        for candidate in results:
-
-            if not isinstance(candidate, dict):
-                continue
-
-            item = dict(candidate)
-
-            item["similarity"] = _safe_float(
-                item.get("similarity"),
-                0.0
-            )
-
-            normalized.append(item)
-
-        normalized.sort(
-            key=lambda item: item["similarity"],
-            reverse=True
-        )
-
-        return normalized[:maximum_results]
 
     except Exception:
 
         LOGGER.exception(
-            "Semantic retrieval failed."
+            "Semantic frame retrieval failed."
         )
 
         return []
+
+    if not isinstance(candidates, (list, tuple)):
+        return []
+
+    normalized_candidates = []
+
+    for candidate in candidates:
+
+        if not isinstance(candidate, dict):
+            continue
+
+        item = dict(candidate)
+
+        similarity = _safe_float(
+            item.get("similarity"),
+            -1.0
+        )
+
+        # Preserve the original cosine similarity.
+        # It is not a probability and may be negative.
+        item["similarity"] = similarity
+
+        normalized_candidates.append(item)
+
+    normalized_candidates.sort(
+        key=lambda item: item.get(
+            "similarity",
+            -1.0
+        ),
+        reverse=True
+    )
+
+    return normalized_candidates
 
 
 # ============================================================
@@ -431,18 +466,20 @@ def _resolve_frame_index(candidate, frame_count):
     if not isinstance(candidate, dict):
         return None
 
-    for key in (
-        "index",
-        "frame_index",
-        "source_index"
-    ):
+    possible_indices = (
+        candidate.get("index"),
+        candidate.get("frame_index"),
+        candidate.get("source_index")
+    )
 
-        index = _safe_int(candidate.get(key))
+    for value in possible_indices:
 
-        if (
-            index is not None
-            and 0 <= index < frame_count
-        ):
+        if value is None:
+            continue
+
+        index = _safe_int(value, -1)
+
+        if 0 <= index < frame_count:
             return index
 
     return None
@@ -450,10 +487,23 @@ def _resolve_frame_index(candidate, frame_count):
 
 def _recover_candidate_image(candidate, frames):
 
+    if not isinstance(candidate, dict):
+        return None
+
     image = candidate.get("image")
 
     if _is_valid_image(image):
         return image
+
+    try:
+
+        image = get_frame_image(candidate)
+
+        if _is_valid_image(image):
+            return image
+
+    except Exception:
+        pass
 
     index = _resolve_frame_index(
         candidate,
@@ -463,33 +513,8 @@ def _recover_candidate_image(candidate, frames):
     if index is None:
         return None
 
-    source = frames[index]
+    return _get_frame_image(frames[index])
 
-    image = _get_frame_image(source)
-
-    if _is_valid_image(image):
-        return image
-
-    try:
-
-        recovered = get_frame_image(source)
-
-        if _is_valid_image(recovered):
-            return recovered
-
-    except Exception:
-
-        LOGGER.debug(
-            "Frame recovery failed.",
-            exc_info=True
-        )
-
-    return None
-
-
-# ============================================================
-# CANDIDATE METADATA
-# ============================================================
 
 def _get_candidate_metadata(candidate, frames):
 
@@ -498,28 +523,47 @@ def _get_candidate_metadata(candidate, frames):
         len(frames)
     )
 
-    if index is None:
+    source = (
+        frames[index]
+        if index is not None
+        else {}
+    )
 
-        return {
-            "frame_index": None,
-            "video": candidate.get("video"),
-            "timestamp": candidate.get("timestamp")
-        }
+    if not isinstance(source, dict):
+        source = {}
 
-    frame = frames[index]
+    candidate_video = (
+        candidate.get("video")
+        or candidate.get("video_name")
+    )
+
+    candidate_timestamp = candidate.get(
+        "timestamp"
+    )
+
+    video = (
+        candidate_video
+        or _get_video_name(source)
+    )
+
+    timestamp = (
+        candidate_timestamp
+        if candidate_timestamp is not None
+        else _get_frame_timestamp(source)
+    )
 
     return {
-        "frame_index": index,
-        "video": _get_video_name(frame),
-        "timestamp": _get_frame_timestamp(
-            frame,
-            index
-        )
+
+        "index": index,
+
+        "video": video,
+
+        "timestamp": timestamp
     }
 
 
 # ============================================================
-# VIDEO-SPECIFIC FRAME GROUPS
+# VIDEO FRAME GROUPING
 # ============================================================
 
 def _group_frame_indices_by_video(frames):
@@ -528,87 +572,126 @@ def _group_frame_indices_by_video(frames):
 
     for index, frame in enumerate(frames):
 
-        groups[_get_video_name(frame)].append(index)
+        video = _get_video_name(frame)
+
+        groups[video].append(index)
 
     return dict(groups)
 
 
 # ============================================================
-# TEMPORAL WINDOW
+# TEMPORAL FRAME SELECTION
 # ============================================================
 
 def _select_temporal_window(
-    center_index,
+    candidate,
     frames,
-    video_indices
+    video_groups
 ):
 
-    if center_index not in video_indices:
-        return [], []
-
-    center_timestamp = _get_frame_timestamp(
-        frames[center_index],
-        center_index
+    metadata = _get_candidate_metadata(
+        candidate,
+        frames
     )
+
+    center_index = metadata.get("index")
+    center_timestamp = metadata.get("timestamp")
+    video = metadata.get("video")
+
+    if center_index is None:
+        return [], [], []
+
+    indices = video_groups.get(video, [])
+
+    if not indices:
+        return [], [], []
 
     selected = []
 
-    for index in video_indices:
+    for index in indices:
 
         frame = frames[index]
 
-        timestamp = _get_frame_timestamp(
-            frame,
-            index
-        )
+        timestamp = _get_frame_timestamp(frame)
 
-        if abs(
-            timestamp - center_timestamp
-        ) > TEMPORAL_WINDOW_SECONDS:
+        # Do not compare frame indices with timestamps.
+        # If timestamps are unavailable, use nearby source
+        # indices only.
+        if (
+            center_timestamp is not None
+            and timestamp is not None
+        ):
+
+            if abs(
+                timestamp - center_timestamp
+            ) > TEMPORAL_WINDOW_SECONDS:
+                continue
+
+        elif abs(index - center_index) > MAX_TEMPORAL_FRAMES:
             continue
 
         image = _get_frame_image(frame)
 
-        if _is_valid_image(image):
+        if not _is_valid_image(image):
+            continue
 
-            selected.append({
-                "image": image,
-                "timestamp": timestamp,
-                "frame_index": index,
-                "video": _get_video_name(frame)
-            })
+        selected.append((
+            index,
+            frame,
+            image,
+            timestamp
+        ))
 
     selected.sort(
-        key=lambda item: item["timestamp"]
+        key=lambda item: (
+            item[3]
+            if item[3] is not None
+            else item[0]
+        )
     )
 
     if len(selected) > MAX_TEMPORAL_FRAMES:
 
         selected.sort(
             key=lambda item: abs(
-                item["timestamp"] - center_timestamp
+                item[0] - center_index
             )
         )
 
         selected = selected[:MAX_TEMPORAL_FRAMES]
 
         selected.sort(
-            key=lambda item: item["timestamp"]
+            key=lambda item: (
+                item[3]
+                if item[3] is not None
+                else item[0]
+            )
         )
 
+    temporal_frames = [
+        item[2]
+        for item in selected
+    ]
+
+    timestamps = [
+        item[3]
+        if item[3] is not None
+        else float(item[0])
+        for item in selected
+    ]
+
+    original_indices = [
+        item[0]
+        for item in selected
+    ]
+
     return (
-        selected,
-        [item["frame_index"] for item in selected]
+        temporal_frames,
+        timestamps,
+        original_indices
     )
-
-
-# ============================================================
-# END OF PART 2
-# ============================================================
-
-
-# ============================================================
-# VISUAL CONTENT ANALYSIS
+    # ============================================================
+# VISUAL INSPECTION
 # ============================================================
 
 def _inspect_candidate_image(image):
@@ -617,9 +700,11 @@ def _inspect_candidate_image(image):
 
         return {
             "success": False,
-            "checked": False,
             "objects": [],
-            "reason": "Image unavailable."
+            "relationships": [],
+            "limitations": [
+                "Invalid or unavailable image."
+            ]
         }
 
     try:
@@ -627,26 +712,33 @@ def _inspect_candidate_image(image):
         report = analyze_visual_content(image)
 
         if not isinstance(report, dict):
-            return {
-                "success": False,
-                "checked": False,
-                "objects": [],
-                "reason": "Unexpected analysis response."
-            }
+            report = {}
+
+        report.setdefault(
+            "objects",
+            []
+        )
+
+        report.setdefault(
+            "success",
+            False
+        )
 
         return report
 
     except Exception:
 
         LOGGER.exception(
-            "Visual analysis failed."
+            "Visual inspection failed."
         )
 
         return {
             "success": False,
-            "checked": False,
             "objects": [],
-            "reason": "Visual analysis failed."
+            "relationships": [],
+            "limitations": [
+                "Visual analysis could not be completed."
+            ]
         }
 
 
@@ -662,25 +754,18 @@ def _extract_object_label(item):
     if not isinstance(item, dict):
         return ""
 
-    for key in (
-        "object",
-        "label",
-        "name",
-        "class"
-    ):
+    value = (
+        item.get("object")
+        or item.get("label")
+        or item.get("class_name")
+        or item.get("name")
+    )
 
-        label = _normalize_text(
-            item.get(key)
-        )
-
-        if label:
-            return label
-
-    return ""
+    return _normalize_text(value)
 
 
 # ============================================================
-# SEPARATE OBJECT EVIDENCE SOURCES
+# OBJECT EVIDENCE NORMALIZATION
 # ============================================================
 
 def _normalize_object_evidence(
@@ -691,64 +776,236 @@ def _normalize_object_evidence(
     visual_objects = []
     semantic_objects = []
 
-    raw_objects = []
+    raw_visual = visual_report.get(
+        "objects",
+        []
+    )
 
-    if isinstance(visual_report, dict):
+    if isinstance(raw_visual, (list, tuple)):
 
-        raw_objects = visual_report.get(
-            "objects",
-            visual_report.get(
-                "detected_objects",
-                visual_report.get("detections", [])
-            )
-        )
-
-    if isinstance(raw_objects, list):
-
-        for item in raw_objects:
+        for item in raw_visual:
 
             label = _extract_object_label(item)
 
             if not label:
                 continue
 
-            entry = (
-                dict(item)
-                if isinstance(item, dict)
-                else {}
-            )
+            if isinstance(item, dict):
 
-            entry["name"] = label
-            entry["source"] = "visual_analysis"
+                normalized = dict(item)
 
-            visual_objects.append(entry)
+            else:
 
-    raw_semantic = candidate.get(
-        "verified_objects",
-        []
+                normalized = {
+                    "object": label
+                }
+
+            normalized["object"] = label
+
+            visual_objects.append(normalized)
+
+    # These are retrieval hints only. They must never be
+    # counted as detector-confirmed visual observations.
+    raw_semantic = (
+        candidate.get("objects")
+        or candidate.get("detected_objects")
+        or candidate.get("object_labels")
+        or []
     )
 
-    if isinstance(raw_semantic, list):
+    if isinstance(raw_semantic, str):
+        raw_semantic = [raw_semantic]
+
+    if isinstance(raw_semantic, (list, tuple)):
 
         for item in raw_semantic:
 
             label = _extract_object_label(item)
 
             if label:
+                semantic_objects.append(label)
 
-                semantic_objects.append({
-                    "name": label,
-                    "source": "semantic_candidate"
-                })
+    visual_objects = _deduplicate_object_records(
+        visual_objects
+    )
+
+    semantic_objects = list(
+        dict.fromkeys(semantic_objects)
+    )
 
     return {
+
         "visual": visual_objects,
+
         "semantic": semantic_objects
     }
 
 
+def _deduplicate_object_records(objects):
+
+    result = []
+    seen = set()
+
+    for item in objects:
+
+        label = _extract_object_label(item)
+
+        if not label or label in seen:
+            continue
+
+        seen.add(label)
+        result.append(item)
+
+    return result
+
+
 # ============================================================
-# OBJECT EVIDENCE COMPARISON
+# OBJECT SYNONYM NORMALIZATION
+# ============================================================
+
+OBJECT_EQUIVALENTS = {
+
+    "person": {
+        "person",
+        "people",
+        "human",
+        "pedestrian"
+    },
+
+    "car": {
+        "car",
+        "automobile",
+        "vehicle"
+    },
+
+    "bus": {
+        "bus"
+    },
+
+    "truck": {
+        "truck",
+        "lorry"
+    },
+
+    "bicycle": {
+        "bicycle",
+        "bike",
+        "cycle"
+    },
+
+    "motorcycle": {
+        "motorcycle",
+        "motorbike",
+        "scooter"
+    },
+
+    "handbag": {
+        "handbag",
+        "purse",
+        "pocketbook",
+        "bag"
+    },
+
+    "backpack": {
+        "backpack",
+        "rucksack",
+        "schoolbag"
+    },
+
+    "suitcase": {
+        "suitcase",
+        "luggage"
+    },
+
+    "cell phone": {
+        "cell phone",
+        "mobile phone",
+        "mobile",
+        "phone",
+        "smartphone"
+    },
+
+    "laptop": {
+        "laptop",
+        "notebook computer"
+    },
+
+    "sunglasses": {
+        "sunglasses",
+        "cooling glasses",
+        "cooling glass",
+        "shades"
+    },
+
+    "glasses": {
+        "glasses",
+        "eyeglasses",
+        "spectacles"
+    }
+}
+
+
+def _object_equivalents(value):
+
+    label = _normalize_text(value)
+
+    if not label:
+        return set()
+
+    equivalents = {label}
+
+    for canonical, aliases in OBJECT_EQUIVALENTS.items():
+
+        group = set(aliases)
+        group.add(canonical)
+
+        if label in group:
+            equivalents.update(group)
+
+    # Broad vehicle request.
+    if label in {
+        "vehicle",
+        "motor vehicle",
+        "transport"
+    }:
+
+        equivalents.update({
+            "car",
+            "bus",
+            "truck",
+            "motorcycle",
+            "bicycle",
+            "scooter"
+        })
+
+    # Broad bag request.
+    if label in {
+        "bag",
+        "luggage"
+    }:
+
+        equivalents.update({
+            "handbag",
+            "backpack",
+            "suitcase",
+            "purse"
+        })
+
+    return equivalents
+
+
+def _object_labels_match(requested, detected):
+
+    requested_set = _object_equivalents(requested)
+    detected_set = _object_equivalents(detected)
+
+    return bool(
+        requested_set.intersection(detected_set)
+    )
+
+
+# ============================================================
+# OBJECT MATCH REPORT
 # ============================================================
 
 def _object_match_report(
@@ -756,91 +1013,187 @@ def _object_match_report(
     detected_objects
 ):
 
-    if not required_objects:
+    required = [
+        _normalize_text(item)
+        for item in (required_objects or [])
+        if _normalize_text(item)
+    ]
+
+    detected = [
+        _extract_object_label(item)
+        for item in (detected_objects or [])
+    ]
+
+    detected = [
+        item for item in detected
+        if item
+    ]
+
+    if not required:
 
         return {
-            "checked": False,
-            "requested": [],
-            "matched": [],
-            "missing": []
-        }
 
-    labels = {
-        _extract_object_label(item)
-        for item in detected_objects
-    }
+            "checked": False,
+
+            "requested": [],
+
+            "matched": [],
+
+            "missing": [],
+
+            "detected": detected,
+
+            "score": None,
+
+            "classification": "not_requested"
+        }
 
     matched = []
     missing = []
 
-    for required in required_objects:
+    for requested in required:
 
-        requested = _normalize_text(required)
+        found = any(
+            _object_labels_match(
+                requested,
+                observed
+            )
+            for observed in detected
+        )
 
-        if requested in labels:
-            matched.append(required)
+        if found:
+            matched.append(requested)
         else:
-            missing.append(required)
+            missing.append(requested)
+
+    score = (
+        len(matched)
+        / max(1, len(required))
+    )
+
+    if not missing:
+        classification = "matched"
+
+    elif matched:
+        classification = "partial_match"
+
+    else:
+        classification = "no_detected_match"
 
     return {
+
         "checked": True,
-        "requested": list(required_objects),
+
+        "requested": required,
+
         "matched": matched,
+
         "missing": missing,
-        "classification": "object_evidence_comparison"
+
+        "detected": detected,
+
+        "score": round(score, 3),
+
+        "classification": classification,
+
+        "warning": (
+            "A missing detection does not prove that "
+            "an object is absent from the original scene."
+        )
     }
 
 
 # ============================================================
-# POSTURE ANALYSIS
+# POSTURE VERIFICATION
 # ============================================================
 
 def _verify_candidate_posture(image):
 
-    if not _is_valid_image(image):
+    verifier = get_pose_verifier()
+
+    if verifier is None:
 
         return {
+
             "checked": False,
+
             "verified": False,
+
             "posture": "uncertain",
-            "reason": "Image unavailable."
+
+            "confidence": None,
+
+            "reason": "Pose engine unavailable."
         }
 
     try:
 
-        result = get_pose_verifier().analyze_pose(
-            image
+        report = verifier.analyze_pose(image)
+
+        if not isinstance(report, dict):
+            report = {}
+
+        posture = (
+            report.get("posture")
+            or report.get("classification")
+            or report.get("label")
+            or "uncertain"
         )
 
-        if not isinstance(result, dict):
-            result = {}
+        confidence = report.get(
+            "confidence",
+            report.get("score")
+        )
 
-        posture = result.get(
-            "posture",
-            "uncertain"
+        checked = bool(
+            report.get(
+                "checked",
+                report.get("success", True)
+            )
+        )
+
+        verified = bool(
+            report.get("verified", False)
         )
 
         return {
-            "checked": bool(result.get("success")),
-            "verified": bool(
-                result.get("success")
-                and posture == "standing_like"
+
+            "checked": checked,
+
+            "verified": verified,
+
+            "posture": str(posture),
+
+            "confidence": (
+                _safe_float(confidence, None)
+                if confidence is not None
+                else None
             ),
-            "posture": posture,
-            "confidence": result.get("confidence"),
-            "reason": result.get("reason")
+
+            "reason": report.get(
+                "reason",
+                report.get("message")
+            ),
+
+            "raw_report": report
         }
 
     except Exception:
 
         LOGGER.exception(
-            "Posture analysis failed."
+            "Candidate posture analysis failed."
         )
 
         return {
+
             "checked": False,
+
             "verified": False,
+
             "posture": "uncertain",
+
+            "confidence": None,
+
             "reason": "Pose analysis failed."
         }
 
@@ -856,119 +1209,111 @@ def _analyze_candidate_temporal_activity(
     requested_activities
 ):
 
-    report = {
-        "success": False,
-        "checked": False,
-        "classification": "not_analyzed",
-        "primary_activity": "undetermined",
-        "activities": [],
-        "evidence": [],
-        "limitations": []
-    }
-
-    if not requested_activities:
-        return report
-
-    center_index = _resolve_frame_index(
-        candidate,
-        len(frames)
-    )
-
-    if center_index is None:
-
-        report["limitations"].append(
-            "Original frame index unavailable."
-        )
-
-        return report
-
-    video_name = _get_video_name(
-        frames[center_index]
-    )
-
-    window, original_indices = (
+    temporal_frames, timestamps, original_indices = (
         _select_temporal_window(
-            center_index,
+            candidate,
             frames,
-            video_groups.get(video_name, [])
+            video_groups
         )
     )
 
-    if len(window) < MIN_TEMPORAL_FRAMES:
+    if len(temporal_frames) < MIN_TEMPORAL_FRAMES:
 
-        report["limitations"].append(
-            "Insufficient valid frames."
-        )
+        return {
 
-        return report
+            "checked": False,
+
+            "activities": [],
+
+            "primary_activity": None,
+
+            "timestamps": timestamps,
+
+            "original_indices": original_indices,
+
+            "reason": (
+                "Insufficient nearby frames for "
+                "temporal estimation."
+            ),
+
+            "limitations": [
+                "Activity cannot be reliably established "
+                "from a single frame."
+            ]
+        }
+
+    verifier = get_pose_verifier()
+
+    if verifier is None:
+
+        return {
+
+            "checked": False,
+
+            "activities": [],
+
+            "primary_activity": None,
+
+            "timestamps": timestamps,
+
+            "original_indices": original_indices,
+
+            "reason": "Pose engine unavailable."
+        }
 
     try:
 
-        temporal = analyze_pose_sequence(
-            frames=window,
-            timestamps=[
-                item["timestamp"]
-                for item in window
-            ],
-            verifier=get_pose_verifier()
+        report = analyze_pose_sequence(
+            frames=temporal_frames,
+            timestamps=timestamps,
+            verifier=verifier
         )
 
-        if not isinstance(temporal, dict):
-            return report
-
-        report["success"] = bool(
-            temporal.get("success")
-        )
+        if not isinstance(report, dict):
+            report = {}
 
         report["checked"] = bool(
-            temporal.get("checked")
-        )
-
-        report["classification"] = (
-            "heuristic_temporal_estimate"
-        )
-
-        report["primary_activity"] = temporal.get(
-            "primary_activity",
-            "undetermined"
-        )
-
-        report["activities"] = temporal.get(
-            "activities",
-            []
-        )
-
-        report["temporal_analysis"] = temporal
-
-        report["limitations"] = temporal.get(
-            "limitations",
-            []
-        )
-
-        report["evidence"] = [
-            {
-                "frame_index": index,
-                "timestamp": item["timestamp"],
-                "video": video_name
-            }
-            for index, item in zip(
-                original_indices,
-                window
+            report.get(
+                "checked",
+                report.get("success", True)
             )
-        ]
+        )
+
+        report["timestamps"] = timestamps
+
+        report["original_indices"] = original_indices
+
+        report["limitations"] = list(
+            report.get("limitations", [])
+        )
+
+        report["limitations"].append(
+            "Temporal activity labels are heuristic estimates, "
+            "not definitive action recognition."
+        )
+
+        return report
 
     except Exception:
 
         LOGGER.exception(
-            "Temporal analysis failed."
+            "Temporal activity analysis failed."
         )
 
-        report["limitations"].append(
-            "Temporal analysis encountered an error."
-        )
+        return {
 
-    return report
+            "checked": False,
 
+            "activities": [],
+
+            "primary_activity": None,
+
+            "timestamps": timestamps,
+
+            "original_indices": original_indices,
+
+            "reason": "Temporal analysis failed."
+    }
 
 # ============================================================
 # ACTIVITY LABEL NORMALIZATION
@@ -978,20 +1323,36 @@ def _canonical_activity(value):
 
     label = _normalize_text(value)
 
+    if not label:
+        return ""
+
     for canonical, aliases in ACTIVITY_ALIASES.items():
+
+        normalized_aliases = {
+            _normalize_text(alias)
+            for alias in aliases
+        }
 
         if label == canonical:
             return canonical
 
-        if label in {
-            _normalize_text(alias)
-            for alias in aliases
-        }:
+        if label in normalized_aliases:
             return canonical
 
-    # Support directional waving labels.
     if "waving_like" in label:
         return "waving"
+
+    if "walking_like" in label:
+        return "walking"
+
+    if "running_like" in label:
+        return "running"
+
+    if "standing_like" in label:
+        return "standing"
+
+    if "sitting_like" in label:
+        return "sitting"
 
     return label
 
@@ -1005,90 +1366,187 @@ def _activity_match_estimate(
     temporal_report
 ):
 
-    if not requested_activities:
+    requested = list(
+        dict.fromkeys(
+            _canonical_activity(item)
+            for item in (requested_activities or [])
+            if _canonical_activity(item)
+        )
+    )
+
+    if not requested:
 
         return {
+
             "requested": [],
+
             "matched": [],
+
             "unmatched": [],
+
             "score": None,
+
             "classification": "not_requested"
         }
 
     if not temporal_report.get("checked"):
 
         return {
-            "requested": list(requested_activities),
+
+            "requested": requested,
+
             "matched": [],
-            "unmatched": [],
+
+            "unmatched": requested,
+
             "score": None,
+
             "classification": "not_checked",
-            "warning": "Insufficient or unavailable temporal evidence."
+
+            "warning": (
+                "Insufficient or unavailable temporal evidence."
+            )
         }
 
-    detected_names = set()
+    detected = set()
 
-    for item in temporal_report.get(
+    activities = temporal_report.get(
         "activities",
         []
-    ):
+    )
 
-        if isinstance(item, dict):
+    if isinstance(activities, (list, tuple)):
 
-            name = _canonical_activity(
-                item.get("name")
-            )
+        for item in activities:
+
+            if isinstance(item, dict):
+
+                name = _canonical_activity(
+                    item.get("name")
+                    or item.get("activity")
+                    or item.get("label")
+                )
+
+            else:
+
+                name = _canonical_activity(item)
 
             if name:
-                detected_names.add(name)
-
-        elif isinstance(item, str):
-
-            name = _canonical_activity(item)
-
-            if name:
-                detected_names.add(name)
+                detected.add(name)
 
     primary = _canonical_activity(
-        temporal_report.get("primary_activity", "")
+        temporal_report.get(
+            "primary_activity",
+            ""
+        )
     )
 
     if primary:
-        detected_names.add(primary)
+        detected.add(primary)
 
-    matched = []
-    unmatched = []
+    matched = [
+        item for item in requested
+        if item in detected
+    ]
 
-    for requested in requested_activities:
-
-        canonical = _canonical_activity(requested)
-
-        if canonical in detected_names:
-            matched.append(requested)
-        else:
-            unmatched.append(requested)
+    unmatched = [
+        item for item in requested
+        if item not in detected
+    ]
 
     score = (
         len(matched)
-        / max(1, len(requested_activities))
+        / max(1, len(requested))
     )
 
+    if not unmatched:
+        classification = "estimated_match"
+
+    elif matched:
+        classification = "partial_estimate"
+
+    else:
+        classification = "no_estimated_match"
+
     return {
-        "requested": list(requested_activities),
+
+        "requested": requested,
+
         "matched": matched,
+
         "unmatched": unmatched,
+
         "score": round(score, 3),
-        "classification": "heuristic_estimate",
+
+        "classification": classification,
+
         "warning": (
-            "Not definitive action recognition."
+            "This is a heuristic temporal estimate, "
+            "not definitive action recognition."
         )
     }
 
 
 # ============================================================
-# END OF PART 3
+# POSTURE FILTERING
 # ============================================================
 
+def _is_definitely_not_standing(posture_report):
+
+    if not posture_report.get("checked"):
+        return False
+
+    posture = _normalize_text(
+        posture_report.get("posture")
+    )
+
+    if not posture or posture in {
+        "uncertain",
+        "unknown",
+        "not_available",
+        "unavailable"
+    }:
+        return False
+
+    if "uncertain" in posture:
+        return False
+
+    if "standing" in posture:
+        return False
+
+    # A known non-standing posture can be used to reject
+    # a specifically requested standing result.
+    known_nonstanding = (
+        "sitting",
+        "lying",
+        "squatting",
+        "crouching",
+        "kneeling",
+        "bending"
+    )
+
+    return any(
+        item in posture
+        for item in known_nonstanding
+    )
+
+
+# ============================================================
+# SEMANTIC SCORE NORMALIZATION
+# ============================================================
+
+def _semantic_relevance_score(cosine_similarity):
+
+    # Convert cosine similarity [-1, 1] into a ranking value
+    # [0, 1]. Keep the original cosine value separately.
+    score = (
+        _safe_float(cosine_similarity, -1.0) + 1.0
+    ) / 2.0
+
+    return max(
+        0.0,
+        min(1.0, score)
+    )
 
 
 # ============================================================
@@ -1101,18 +1559,17 @@ def _calculate_result_score(
     activity_report
 ):
 
-    score = max(
-        0.0,
-        min(1.0, semantic_score)
+    score = _semantic_relevance_score(
+        semantic_score
     )
 
+    # Object evidence contributes only when the requested
+    # objects were actually checked against visual detections.
     if object_report.get("checked"):
 
-        requested = object_report.get("requested", [])
-        matched = object_report.get("matched", [])
-
-        object_score = (
-            len(matched) / max(1, len(requested))
+        object_score = _safe_float(
+            object_report.get("score"),
+            0.0
         )
 
         score = (
@@ -1120,10 +1577,16 @@ def _calculate_result_score(
             + 0.20 * object_score
         )
 
+    # Activity evidence contributes only when temporal analysis
+    # ran and returned a usable estimate.
     activity_score = activity_report.get("score")
 
-    # Only use activity evidence when temporal analysis ran.
     if activity_score is not None:
+
+        activity_score = _safe_float(
+            activity_score,
+            0.0
+        )
 
         score = (
             0.90 * score
@@ -1134,6 +1597,83 @@ def _calculate_result_score(
         max(0.0, min(1.0, score)),
         4
     )
+
+
+# ============================================================
+# RESULT EVIDENCE STATUS
+# ============================================================
+
+def _build_verification_status(
+    visual_report,
+    object_report,
+    posture_report,
+    temporal_report
+):
+
+    checks = []
+
+    if visual_report.get("success"):
+        checks.append("visual_analysis")
+
+    if object_report.get("checked"):
+        checks.append("object_comparison")
+
+    if posture_report.get("checked"):
+        checks.append("posture_estimation")
+
+    if temporal_report.get("checked"):
+        checks.append("temporal_estimation")
+
+    if not checks:
+        return "not_verified"
+
+    if (
+        visual_report.get("success")
+        and (
+            object_report.get("checked")
+            or posture_report.get("checked")
+            or temporal_report.get("checked")
+        )
+    ):
+        return "evidence_checked"
+
+    return "partially_checked"
+
+
+# ============================================================
+# RESULT LIMITATIONS
+# ============================================================
+
+def _classification_limitations():
+
+    return [
+
+        "Semantic similarity is a ranking signal, not a probability.",
+
+        "Semantic retrieval examines the supplied frames, "
+        "but may still miss relevant visual content.",
+
+        "Object detection depends on detector classes, "
+        "image quality, and visibility.",
+
+        "Semantic object hints are not detector-confirmed evidence.",
+
+        "Posture estimation is geometric and can be affected "
+        "by occlusion or camera angle.",
+
+        "Activity labels are heuristic temporal estimates, "
+        "not definitive action recognition.",
+
+        "Spatial proximity does not prove holding, carrying, "
+        "ownership, or physical interaction.",
+
+        "Clothing colours and accessories are not verified "
+        "unless a dedicated supported analysis module is available.",
+
+        "No real-person identity recognition is performed.",
+
+        "No cross-camera identity tracking is performed."
+    ]
 
 
 # ============================================================
@@ -1178,6 +1718,10 @@ def unified_visual_search(
 
     request = prepare_search_request(query)
 
+    # --------------------------------------------------------
+    # REQUESTED OBJECTS
+    # --------------------------------------------------------
+
     if required_objects is None:
 
         requested_objects = request.get(
@@ -1198,6 +1742,14 @@ def unified_visual_search(
         if _normalize_text(item)
     ]
 
+    requested_objects = list(
+        dict.fromkeys(requested_objects)
+    )
+
+    # --------------------------------------------------------
+    # REQUESTED ACTIVITIES
+    # --------------------------------------------------------
+
     requested_activities = request.get(
         "activities",
         []
@@ -1209,6 +1761,10 @@ def unified_visual_search(
             "require_standing"
         )
 
+    # --------------------------------------------------------
+    # SEARCH ALL SUPPLIED VIDEOS / FRAMES
+    # --------------------------------------------------------
+
     video_groups = _group_frame_indices_by_video(
         frames
     )
@@ -1216,13 +1772,36 @@ def unified_visual_search(
     candidates = _run_semantic_search(
         query=query,
         frames=frames,
-        maximum_results=maximum_results * 3,
+        maximum_results=len(frames),
         minimum_similarity=minimum_similarity
     )
 
+    if not candidates:
+        return []
+
+    # Semantic retrieval has examined the complete frame set.
+    # Expensive visual verification is applied to a larger
+    # candidate pool, not just the requested display count.
+    verification_limit = min(
+        len(candidates),
+        max(
+            maximum_results * 10,
+            50
+        ),
+        MAX_VERIFICATION_CANDIDATES
+    )
+
+    candidates_to_verify = candidates[
+        :verification_limit
+    ]
+
     results = []
 
-    for candidate in candidates:
+    # --------------------------------------------------------
+    # CANDIDATE VERIFICATION
+    # --------------------------------------------------------
+
+    for candidate in candidates_to_verify:
 
         frame_index = _resolve_frame_index(
             candidate,
@@ -1244,7 +1823,7 @@ def unified_visual_search(
 
         semantic_score = _safe_float(
             candidate.get("similarity"),
-            0.0
+            -1.0
         )
 
         # ----------------------------------------------------
@@ -1271,6 +1850,7 @@ def unified_visual_search(
         object_verified = bool(
             object_report.get("checked")
             and not object_report.get("missing")
+            and object_report.get("matched")
         )
 
         # ----------------------------------------------------
@@ -1285,17 +1865,19 @@ def unified_visual_search(
             posture_report.get("verified")
         )
 
-        # Only reject when a standing requirement was explicitly
-        # requested. Uncertain pose analysis is not proof of absence.
+        # Reject only when the requested standing condition
+        # conflicts with a clear non-standing estimate.
+        # Uncertain or unavailable posture is retained.
         if (
             require_standing is True
-            and posture_report.get("checked")
-            and not posture_verified
+            and _is_definitely_not_standing(
+                posture_report
+            )
         ):
             continue
 
         # ----------------------------------------------------
-        # TEMPORAL ACTIVITY
+        # TEMPORAL ACTIVITY ANALYSIS
         # ----------------------------------------------------
 
         temporal_report = (
@@ -1313,7 +1895,7 @@ def unified_visual_search(
         )
 
         # ----------------------------------------------------
-        # RANKING
+        # RESULT SCORING
         # ----------------------------------------------------
 
         final_score = _calculate_result_score(
@@ -1323,7 +1905,7 @@ def unified_visual_search(
         )
 
         # ----------------------------------------------------
-        # COMPATIBLE RESULT
+        # RESULT METADATA
         # ----------------------------------------------------
 
         result = dict(candidate)
@@ -1331,14 +1913,19 @@ def unified_visual_search(
         result.update({
 
             "index": frame_index,
+
             "frame_index": frame_index,
 
             "image": image,
 
             "video": metadata.get("video"),
+
             "timestamp": metadata.get("timestamp"),
 
+            # Original cosine similarity is preserved.
             "similarity": semantic_score,
+
+            # Separate normalized ranking score.
             "final_score": final_score,
 
             "query": query,
@@ -1347,68 +1934,114 @@ def unified_visual_search(
                 semantic_score >= minimum_similarity
             ),
 
+            # Detector/visual-analysis evidence only.
             "verified_objects": visual_objects,
 
+            # Semantic candidate hints are kept separate.
             "object_evidence": {
+
                 "visual_analysis": visual_objects,
+
                 "semantic_candidate": semantic_objects
             },
 
             "object_verified": object_verified,
 
             "object_verification": {
+
                 "checked": object_report.get("checked"),
+
                 "detected": visual_objects,
+
                 "requested": requested_objects,
-                "matched": object_report.get("matched", []),
-                "missing": object_report.get("missing", [])
+
+                "matched": object_report.get(
+                    "matched",
+                    []
+                ),
+
+                "missing": object_report.get(
+                    "missing",
+                    []
+                ),
+
+                "score": object_report.get("score"),
+
+                "classification": object_report.get(
+                    "classification"
+                ),
+
+                "warning": object_report.get("warning")
             },
 
             "posture_verified": posture_verified,
 
             "posture": {
+
                 "checked": posture_report.get("checked"),
+
                 "verified": posture_verified,
+
                 "posture": posture_report.get("posture"),
-                "confidence": posture_report.get("confidence"),
+
+                "confidence": posture_report.get(
+                    "confidence"
+                ),
+
                 "reason": posture_report.get("reason")
             },
 
+            # The current engine does not claim definitive
+            # action recognition.
             "activity_verified": False,
 
             "activity_match_estimate": activity_report,
 
             "temporal_analysis": temporal_report,
 
+            # No dedicated clothing/accessory classifier is
+            # currently integrated into this search pipeline.
             "attribute_verified": False,
+
+            # Spatial proximity is not proof of interaction.
             "relationship_verified": False,
 
             "verification_status": (
-                "evidence_checked"
-                if visual_report.get("success")
-                else "partially_checked"
+                _build_verification_status(
+                    visual_report,
+                    object_report,
+                    posture_report,
+                    temporal_report
+                )
             ),
 
             "retrieval_engine": ENGINE_NAME,
+
             "retrieval_version": ENGINE_VERSION,
 
-            "score_type": "combined_ranking_score",
+            "score_type": "normalized_combined_ranking_score",
 
-            "classification_limitations": [
-                "Semantic similarity is not a probability.",
-                "Object detection depends on detector quality.",
-                "Posture is a geometric estimate.",
-                "Activity is a heuristic temporal estimate.",
-                "No real-person identity recognition is performed."
-            ]
+            "classification_limitations": (
+                _classification_limitations()
+            )
         })
 
         results.append(result)
 
+    # --------------------------------------------------------
+    # FINAL RANKING
+    # --------------------------------------------------------
+
     results.sort(
         key=lambda item: (
-            item.get("final_score", 0.0),
-            item.get("similarity", 0.0)
+            _safe_float(
+                item.get("final_score"),
+                0.0
+            ),
+            _safe_float(
+                item.get("similarity"),
+                -1.0
+            )
         ),
         reverse=True
     )
@@ -1422,46 +2055,114 @@ def unified_visual_search(
 
 def search_engine_status():
 
+    try:
+
+        pose_status = pose_engine_status()
+
+    except Exception:
+
+        LOGGER.exception(
+            "Pose engine diagnostics failed."
+        )
+
+        pose_status = {
+            "available": False,
+            "error": "Pose diagnostics unavailable."
+        }
+
     return {
+
         "success": True,
+
         "engine": ENGINE_NAME,
+
         "version": ENGINE_VERSION,
 
         "semantic_search": "integrated",
+
         "visual_analysis": "integrated",
 
-        "pose_analysis": pose_engine_status(),
+        "pose_analysis": pose_status,
 
         "temporal_analysis": "heuristic_estimation",
 
-        "object_evidence": "separate_source_reporting",
+        "object_evidence": "visual_and_semantic_sources_separated",
 
         "identity_recognition": False,
 
+        "cross_camera_identity_tracking": False,
+
+        "retrieval_policy": {
+
+            "semantic_search_scope": "all_supplied_frames",
+
+            "verification_candidate_limit": (
+                MAX_VERIFICATION_CANDIDATES
+            ),
+
+            "default_display_limit": (
+                DEFAULT_MAXIMUM_RESULTS
+            )
+        },
+
         "supported_features": [
+
             "natural_language_visual_search",
+
             "semantic_frame_retrieval",
+
             "multi_video_search",
+
             "source_frame_recovery",
+
             "video_metadata_preservation",
-            "object_evidence_comparison",
+
+            "object_synonym_matching",
+
+            "separate_semantic_and_visual_evidence",
+
             "single_frame_posture_estimation",
+
             "video_specific_temporal_analysis",
+
             "candidate_ranking",
-            "evidence_reporting"
+
+            "evidence_reporting",
+
+            "uncertainty_aware_posture_filtering"
         ],
 
         "limitations": [
-            "No dedicated trained action-recognition model.",
-            "Temporal analysis depends on sampled frames.",
+
             "Semantic retrieval may miss relevant frames.",
+
+            "Detailed visual verification is limited to "
+            "the highest-ranked candidate pool.",
+
+            "No dedicated trained action-recognition model.",
+
+            "Temporal analysis depends on sampled frames.",
+
             "Object evidence depends on detector output.",
+
+            "Clothing and accessory recognition is not "
+            "guaranteed by the current detector.",
+
+            "Spatial proximity does not prove physical interaction.",
+
             "Posture estimates can be affected by occlusion.",
+
+            "No real-person identity recognition.",
+
             "No cross-camera identity tracking."
         ]
     }
 
 
 # ============================================================
-# END OF AURA SEARCH ENGINE V7.1
+# END OF HK AURA UNIFIED VISUAL SEARCH ENGINE V7.2
 # ============================================================
+
+
+
+    
