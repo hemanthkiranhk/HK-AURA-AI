@@ -1515,6 +1515,299 @@ def pose_engine_status() -> Dict[str, Any]:
 
 
 # ============================================================
+# PUBLIC TEMPORAL ANALYSIS API
+# ============================================================
+
+def analyze_pose_sequence(
+    frames: Sequence[Any],
+    timestamps: Optional[Sequence[float]] = None,
+    fps: Optional[float] = None,
+    verifier: Optional[PoseVerifier] = None
+) -> Dict[str, Any]:
+
+    if not frames:
+        return {
+            "success": False,
+            "reason": "No frames supplied.",
+            "engine": ENGINE_NAME,
+            "version": ENGINE_VERSION
+        }
+
+    if fps is not None:
+        try:
+            fps = float(fps)
+            if not np.isfinite(fps) or fps <= 0:
+                fps = None
+        except (TypeError, ValueError):
+            fps = None
+
+    if timestamps is not None:
+        if len(timestamps) != len(frames):
+            return {
+                "success": False,
+                "reason": "Frame and timestamp counts do not match.",
+                "engine": ENGINE_NAME,
+                "version": ENGINE_VERSION
+            }
+
+    resolved_timestamps = []
+
+    for index, frame in enumerate(frames):
+
+        timestamp = None
+
+        if timestamps is not None:
+            timestamp = timestamps[index]
+
+        elif isinstance(frame, dict):
+            timestamp = frame.get("timestamp")
+
+        if timestamp is None:
+            if fps is None:
+                timestamp = float(index)
+            else:
+                timestamp = index / fps
+
+        try:
+            timestamp = float(timestamp)
+
+            if not np.isfinite(timestamp):
+                raise ValueError("Invalid timestamp.")
+
+        except (TypeError, ValueError):
+            return {
+                "success": False,
+                "reason": f"Invalid timestamp at frame {index}.",
+                "engine": ENGINE_NAME,
+                "version": ENGINE_VERSION
+            }
+
+        resolved_timestamps.append(timestamp)
+
+    if any(
+        resolved_timestamps[index] <= resolved_timestamps[index - 1]
+        for index in range(1, len(resolved_timestamps))
+    ):
+        return {
+            "success": False,
+            "reason": "Timestamps must be strictly increasing.",
+            "engine": ENGINE_NAME,
+            "version": ENGINE_VERSION
+        }
+
+    owns_verifier = verifier is None
+
+    if verifier is None:
+        try:
+            verifier = PoseVerifier()
+        except Exception as error:
+            LOGGER.exception("Could not initialize pose verifier.")
+
+            return {
+                "success": False,
+                "reason": str(error),
+                "engine": ENGINE_NAME,
+                "version": ENGINE_VERSION
+            }
+
+    frame_results = []
+
+    try:
+        for index, frame in enumerate(frames):
+
+            if isinstance(frame, dict):
+                image = frame.get(
+                    "image",
+                    frame.get("frame")
+                )
+            else:
+                image = frame
+
+            result = verifier.analyze_pose(image)
+
+            result["frame_index"] = index
+            result["timestamp"] = resolved_timestamps[index]
+
+            frame_results.append(result)
+
+        usable_results = [
+            result
+            for result in frame_results
+            if result.get("success")
+        ]
+
+        if len(usable_results) < 3:
+            return {
+                "success": False,
+                "reason": "Fewer than three frames produced usable pose landmarks.",
+                "frame_results": frame_results,
+                "engine": ENGINE_NAME,
+                "version": ENGINE_VERSION
+            }
+
+        usable_timestamps = [
+            result["timestamp"]
+            for result in usable_results
+        ]
+
+        analyzer = PoseSequenceAnalyzer()
+
+        temporal = analyzer.analyze(
+            usable_results,
+            usable_timestamps
+        )
+
+        return {
+            "success": temporal.get("success", False),
+            "engine": ENGINE_NAME,
+            "version": ENGINE_VERSION,
+            "frame_count": len(frames),
+            "usable_frame_count": len(usable_results),
+            "failed_frame_count": (
+                len(frames) - len(usable_results)
+            ),
+            "frame_results": frame_results,
+            "temporal_analysis": temporal,
+            "activity": temporal.get(
+                "activity",
+                "undetermined"
+            ),
+            "activities": temporal.get(
+                "activities",
+                []
+            ),
+            "transitions": temporal.get(
+                "transitions",
+                []
+            ),
+            "statistics": temporal.get(
+                "statistics",
+                {}
+            ),
+            "time_range": temporal.get(
+                "time_range",
+                {}
+            ),
+            "limitations": temporal.get(
+                "limitations",
+                []
+            )
+        }
+
+    except Exception as error:
+
+        LOGGER.exception("Temporal pose analysis failed.")
+
+        return {
+            "success": False,
+            "reason": str(error),
+            "engine": ENGINE_NAME,
+            "version": ENGINE_VERSION
+        }
+
+    finally:
+        if owns_verifier and verifier is not None:
+            verifier.close()
+
+
+# ============================================================
+# ENGINE DIAGNOSTICS
+# ============================================================
+
+def pose_engine_status() -> Dict[str, Any]:
+
+    try:
+        mediapipe_version = getattr(
+            mp,
+            "__version__",
+            "unknown"
+        )
+
+        opencv_version = getattr(
+            cv2,
+            "__version__",
+            "unknown"
+        )
+
+        return {
+            "success": True,
+            "engine": ENGINE_NAME,
+            "version": ENGINE_VERSION,
+            "model": "MediaPipe Pose",
+            "model_complexity": MODEL_COMPLEXITY,
+            "mediapipe_version": mediapipe_version,
+            "opencv_version": opencv_version,
+            "minimum_detection_confidence": (
+                MIN_DETECTION_CONFIDENCE
+            ),
+            "minimum_tracking_confidence": (
+                MIN_TRACKING_CONFIDENCE
+            ),
+            "minimum_landmark_visibility": (
+                MIN_LANDMARK_VISIBILITY
+            ),
+            "capabilities": [
+                "single_frame_pose_estimation",
+                "posture_geometry_estimation",
+                "upper_body_observations",
+                "temporal_landmark_analysis",
+                "posture_transition_estimation",
+                "movement_variation_analysis"
+            ],
+            "limitations": [
+                "Temporal activity labels are heuristic.",
+                "No dedicated trained action-recognition model is included.",
+                "No identity recognition is performed.",
+                "Results depend on visibility, camera angle and frame quality."
+            ]
+        }
+
+    except Exception as error:
+
+        return {
+            "success": False,
+            "engine": ENGINE_NAME,
+            "version": ENGINE_VERSION,
+            "error": str(error)
+        }
+
+
+# ============================================================
+# BACKWARD COMPATIBILITY
+# ============================================================
+
+def verify_pose(image):
+
+    verifier = None
+
+    try:
+        verifier = PoseVerifier()
+        return verifier.analyze_pose(image)
+
+    except Exception as error:
+
+        LOGGER.exception("Pose verification failed.")
+
+        return {
+            "success": False,
+            "verified": False,
+            "posture": "unknown",
+            "reason": str(error),
+            "engine": ENGINE_NAME,
+            "version": ENGINE_VERSION
+        }
+
+    finally:
+        if verifier is not None:
+            verifier.close()
+
+
+# ============================================================
+# END OF AURA POSE ENGINE V7.0
+# ============================================================
+
+
+# ============================================================
 # END OF AURA HUMAN POSE & TEMPORAL ENGINE V7.0
 # ============================================================
 
