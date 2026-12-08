@@ -1,7 +1,7 @@
 # ============================================================
 # HK HYPERTECH — AURA AI
 # UNIFIED VISUAL SEARCH ENGINE
-# VERSION 7.3
+# VERSION 7.4
 # ============================================================
 
 from __future__ import annotations
@@ -35,7 +35,7 @@ from pose_verification import (
 # ============================================================
 
 ENGINE_NAME = "AURA Unified Visual Search"
-ENGINE_VERSION = "7.3"
+ENGINE_VERSION = "7.4"
 
 DEFAULT_MAXIMUM_RESULTS = 10
 DEFAULT_MINIMUM_SIMILARITY = 0.20
@@ -72,6 +72,7 @@ def get_pose_verifier():
                 LOGGER.exception(
                     "Pose verifier initialization failed."
                 )
+
                 _POSE_VERIFIER = None
 
         return _POSE_VERIFIER
@@ -104,6 +105,7 @@ def close_pose_verifier():
 def _safe_float(value, default=0.0):
 
     try:
+
         result = float(value)
 
         if not math.isfinite(result):
@@ -137,7 +139,11 @@ def _normalize_text(value):
         value
     )
 
-    return re.sub(r"\s+", " ", value).strip()
+    return re.sub(
+        r"\s+",
+        " ",
+        value
+    ).strip()
 
 
 def _get_frame_image(frame):
@@ -195,6 +201,10 @@ def _get_video_name(frame):
     )
 
 
+# ============================================================
+# IMAGE VALIDATION — V7.4 FIX
+# ============================================================
+
 def _is_valid_image(image):
 
     if image is None:
@@ -205,17 +215,23 @@ def _is_valid_image(image):
         return (
             image.ndim in (2, 3)
             and image.size > 0
+            and image.shape[0] > 0
+            and image.shape[1] > 0
         )
 
-    if hasattr(image, "size"):
+    # PIL images use a (width, height) tuple for .size.
+    try:
 
-        try:
-            return image.size > 0
+        width, height = image.size
 
-        except Exception:
-            return False
+        return (
+            width > 0
+            and height > 0
+            and callable(getattr(image, "convert", None))
+        )
 
-    return False
+    except Exception:
+        return False
 
 
 # ============================================================
@@ -231,19 +247,29 @@ def prepare_search_request(query):
     intelligence_report = {}
 
     try:
+
         planner_report = plan_query(query) or {}
 
+        if not isinstance(planner_report, dict):
+            planner_report = {}
+
     except Exception:
+
         LOGGER.exception(
             "Query planner failed."
         )
 
     try:
+
         intelligence_report = (
             understand_search_request(query) or {}
         )
 
+        if not isinstance(intelligence_report, dict):
+            intelligence_report = {}
+
     except Exception:
+
         LOGGER.exception(
             "AURA intelligence parsing failed."
         )
@@ -292,10 +318,13 @@ def prepare_search_request(query):
         "visible_descriptors"
     )
 
-    conditions = planner_report.get("conditions", {})
+    conditions = planner_report.get(
+        "conditions",
+        {}
+    )
 
-if not isinstance(conditions, dict):
-    conditions = {}
+    if not isinstance(conditions, dict):
+        conditions = {}
 
     return {
 
@@ -317,7 +346,7 @@ if not isinstance(conditions, dict):
 
         "visible_descriptors": descriptors,
 
-        "conditions": list(conditions),
+        "conditions": list(conditions.keys()),
 
         "verification_policy": planner_report.get(
             "verification_policy",
@@ -434,7 +463,10 @@ def _recover_candidate_image(candidate, frames):
             return image
 
     except Exception:
-        pass
+
+        LOGGER.exception(
+            "Candidate image recovery failed."
+        )
 
     index = _resolve_frame_index(
         candidate,
@@ -490,7 +522,10 @@ def _group_frame_indices_by_video(frames):
     groups = defaultdict(list)
 
     for index, frame in enumerate(frames):
-        groups[_get_video_name(frame)].append(index)
+
+        groups[
+            _get_video_name(frame)
+        ].append(index)
 
     return dict(groups)
 
@@ -524,8 +559,9 @@ def _to_bgr_image(image):
                 arr.astype(np.uint8)
             )
 
-        # PIL images are RGB; attribute_analysis expects BGR.
-        arr = np.asarray(image.convert("RGB"))
+        arr = np.asarray(
+            image.convert("RGB")
+        )
 
         return np.ascontiguousarray(
             arr[:, :, ::-1].astype(np.uint8)
@@ -534,10 +570,11 @@ def _to_bgr_image(image):
     except Exception:
 
         LOGGER.exception(
-            "Image conversion for attribute analysis failed."
+            "Image conversion failed."
         )
 
         return None
+
 
 # ============================================================
 # VISUAL UNDERSTANDING
@@ -553,6 +590,7 @@ def _inspect_candidate_image(image):
             return report
 
     except Exception:
+
         LOGGER.exception(
             "Visual understanding failed."
         )
@@ -561,7 +599,9 @@ def _inspect_candidate_image(image):
         "success": False,
         "objects": [],
         "relationships": [],
-        "limitations": ["Visual analysis unavailable."]
+        "limitations": [
+            "Visual analysis unavailable."
+        ]
     }
 
 
@@ -590,7 +630,10 @@ def _normalize_object_evidence(
     visual_objects = []
     semantic_objects = []
 
-    raw_visual = visual_report.get("objects", [])
+    raw_visual = visual_report.get(
+        "objects",
+        []
+    )
 
     if isinstance(raw_visual, (list, tuple)):
 
@@ -704,18 +747,27 @@ def _object_equivalents(value):
         if label in group:
             result.update(group)
 
-    if label in {"vehicle", "motor vehicle", "transport"}:
+    if label in {
+        "vehicle",
+        "motor vehicle",
+        "transport"
+    }:
 
         result.update({
-            "car", "bus", "truck",
-            "motorcycle", "bicycle"
+            "car",
+            "bus",
+            "truck",
+            "motorcycle",
+            "bicycle"
         })
 
     if label in {"bag", "luggage"}:
 
         result.update({
-            "handbag", "backpack",
-            "suitcase", "purse"
+            "handbag",
+            "backpack",
+            "suitcase",
+            "purse"
         })
 
     return result
@@ -745,7 +797,10 @@ def _object_match_report(
         for item in (detected_objects or [])
     ]
 
-    detected = [item for item in detected if item]
+    detected = [
+        item for item in detected
+        if item
+    ]
 
     if not required:
 
@@ -765,27 +820,44 @@ def _object_match_report(
     for requested in required:
 
         if any(
-            _object_labels_match(requested, observed)
+            _object_labels_match(
+                requested,
+                observed
+            )
             for observed in detected
         ):
+
             matched.append(requested)
+
         else:
+
             missing.append(requested)
 
-    score = len(matched) / max(1, len(required))
+    score = (
+        len(matched)
+        / max(1, len(required))
+    )
 
     return {
+
         "checked": True,
+
         "requested": required,
+
         "matched": matched,
+
         "missing": missing,
+
         "detected": detected,
+
         "score": round(score, 3),
+
         "classification": (
             "matched" if not missing
             else "partial_match" if matched
             else "no_detected_match"
         ),
+
         "warning": (
             "A missing detection does not prove "
             "that an object is absent."
@@ -813,6 +885,7 @@ def _find_person_box(visual_objects):
             isinstance(box, (list, tuple))
             and len(box) == 4
         ):
+
             return box
 
     return None
@@ -852,7 +925,9 @@ def _attribute_evidence(
             "warning": "Image conversion failed."
         }
 
-    person_box = _find_person_box(visual_objects)
+    person_box = _find_person_box(
+        visual_objects
+    )
 
     try:
 
@@ -860,6 +935,9 @@ def _attribute_evidence(
             image=bgr_image,
             person_box=person_box
         )
+
+        if not isinstance(report, dict):
+            report = {}
 
     except Exception:
 
@@ -910,30 +988,45 @@ def _attribute_evidence(
         if color == estimated_color
     ]
 
-    # This score is weak colour evidence only. It does not
-    # establish that the colour belongs to a particular garment.
-    score = 1.0 if matched else 0.0
+    score = (
+        1.0 if matched else 0.0
+    )
 
     return {
+
         "available": True,
+
         "score": score,
+
         "requested": requested_colors,
+
         "matched": matched,
+
         "estimated_color": estimated_color,
+
         "confidence": color_report.get("confidence"),
+
         "coverage": color_report.get("coverage"),
-        "person_region_used": person_box is not None,
+
+        "person_region_used": (
+            person_box is not None
+        ),
+
         "warning": (
             "Heuristic dominant-colour estimate. "
             "It does not verify clothing identity or "
             "prove that a person is wearing that colour."
         ),
-        "limitations": report.get("limitations", [])
+
+        "limitations": report.get(
+            "limitations",
+            []
+        )
     }
 
 
 # ============================================================
-# TEMPORAL FRAME SELECTION
+# TEMPORAL FRAME SELECTION — V7.4
 # ============================================================
 
 def _select_temporal_window(
@@ -959,6 +1052,7 @@ def _select_temporal_window(
     for index in video_groups.get(video, []):
 
         frame = frames[index]
+
         timestamp = _get_frame_timestamp(frame)
 
         if (
@@ -966,52 +1060,95 @@ def _select_temporal_window(
             and timestamp is not None
         ):
 
-            if abs(timestamp - center_timestamp) > TEMPORAL_WINDOW_SECONDS:
+            if (
+                abs(timestamp - center_timestamp)
+                > TEMPORAL_WINDOW_SECONDS
+            ):
                 continue
 
         elif abs(index - center_index) > MAX_TEMPORAL_FRAMES:
+
             continue
 
         image = _get_frame_image(frame)
 
         if _is_valid_image(image):
 
-            selected.append((
-                index,
-                image,
-                timestamp
-            ))
+            selected.append({
+                "index": index,
+                "image": image,
+                "timestamp": timestamp
+            })
 
+    # Keep chronological ordering when timestamps exist.
+    # Never compare seconds directly with frame indices.
     selected.sort(
         key=lambda item: (
-            item[2] if item[2] is not None else item[0]
+            item["timestamp"] is None,
+            (
+                item["timestamp"]
+                if item["timestamp"] is not None
+                else item["index"]
+            )
         )
     )
 
     if len(selected) > MAX_TEMPORAL_FRAMES:
 
         selected.sort(
-            key=lambda item: abs(item[0] - center_index)
+            key=lambda item: (
+                0
+                if (
+                    center_timestamp is not None
+                    and item["timestamp"] is not None
+                )
+                else 1,
+                abs(
+                    item["timestamp"] - center_timestamp
+                )
+                if (
+                    center_timestamp is not None
+                    and item["timestamp"] is not None
+                )
+                else abs(
+                    item["index"] - center_index
+                )
+            )
         )
 
         selected = selected[:MAX_TEMPORAL_FRAMES]
 
         selected.sort(
             key=lambda item: (
-                item[2] if item[2] is not None else item[0]
+                item["timestamp"] is None,
+                (
+                    item["timestamp"]
+                    if item["timestamp"] is not None
+                    else item["index"]
+                )
             )
         )
 
-    temporal_frames = [item[1] for item in selected]
-
-    timestamps = [
-        item[2] if item[2] is not None else float(item[0])
+    temporal_frames = [
+        item["image"]
         for item in selected
     ]
 
-    indices = [item[0] for item in selected]
+    timestamps = [
+        item["timestamp"]
+        for item in selected
+    ]
 
-    return temporal_frames, timestamps, indices
+    indices = [
+        item["index"]
+        for item in selected
+    ]
+
+    return (
+        temporal_frames,
+        timestamps,
+        indices
+    )
 
 
 # ============================================================
@@ -1045,22 +1182,32 @@ def _verify_candidate_posture(image):
         )
 
         return {
+
             "checked": bool(
                 report.get(
                     "checked",
-                    report.get("success", True)
+                    report.get("success", False)
                 )
             ),
-            "verified": bool(report.get("verified", False)),
+
+            "verified": bool(
+                report.get("verified", False)
+            ),
+
             "posture": report.get(
                 "posture",
-                report.get("classification", "uncertain")
+                report.get(
+                    "classification",
+                    "uncertain"
+                )
             ),
+
             "confidence": (
                 _safe_float(confidence, None)
                 if confidence is not None
                 else None
             ),
+
             "reason": report.get("reason")
         }
 
@@ -1105,7 +1252,6 @@ def _is_definitely_not_standing(report):
             "bending"
         )
     )
-
 
 # ============================================================
 # TEMPORAL ACTIVITY ANALYSIS
@@ -1163,7 +1309,7 @@ def _analyze_candidate_temporal_activity(
         report["checked"] = bool(
             report.get(
                 "checked",
-                report.get("success", True)
+                report.get("success", False)
             )
         )
 
@@ -1322,18 +1468,24 @@ def _activity_match_estimate(
     ]
 
     return {
+
         "requested": requested,
+
         "matched": matched,
+
         "unmatched": unmatched,
+
         "score": round(
             len(matched) / max(1, len(requested)),
             3
         ),
+
         "classification": (
             "estimated_match" if not unmatched
             else "partial_estimate" if matched
             else "no_estimated_match"
         ),
+
         "warning": (
             "Heuristic temporal estimate, not definitive "
             "action recognition."
@@ -1365,6 +1517,21 @@ def _build_fusion_candidate(
     activity_report
 ):
 
+    # search_fusion expects semantic evidence in the
+    # {available, score} format.
+    semantic_evidence = _make_evidence(
+        True,
+        max(
+            0.0,
+            min(
+                1.0,
+                (semantic_score + 1.0) / 2.0
+            )
+        ),
+        source="CLIP cosine similarity mapped to ranking scale",
+        original_similarity=semantic_score
+    )
+
     object_evidence = _make_evidence(
         object_report.get("checked", False),
         object_report.get("score"),
@@ -1393,8 +1560,6 @@ def _build_fusion_candidate(
         warning=activity_report.get("warning")
     )
 
-    # No dedicated relationship verifier is currently
-    # available. Do not manufacture a relationship score.
     relationship_evidence = _make_evidence(
         False,
         None,
@@ -1402,6 +1567,8 @@ def _build_fusion_candidate(
     )
 
     return {
+
+        "semantic": semantic_evidence,
 
         "similarity": semantic_score,
 
@@ -1413,8 +1580,7 @@ def _build_fusion_candidate(
 
         "relationship_evidence": relationship_evidence,
 
-        # Deliberately empty: heuristic estimates are not
-        # promoted to confirmed conditions.
+        # Estimates are not promoted to confirmed conditions.
         "required_conditions": [],
 
         "confirmed_conditions": []
@@ -1441,7 +1607,14 @@ def _fuse_result(
 
     try:
 
-        return fuse_candidate(candidate)
+        report = fuse_candidate(candidate)
+
+        if not isinstance(report, dict):
+            raise TypeError(
+                "Fusion engine returned an invalid report."
+            )
+
+        return report
 
     except Exception:
 
@@ -1449,18 +1622,28 @@ def _fuse_result(
             "Evidence fusion failed."
         )
 
-        return {
-            **candidate,
-            "fused_score": (
+        semantic_fallback = max(
+            0.0,
+            min(
+                1.0,
                 (semantic_score + 1.0) / 2.0
-            ),
+            )
+        )
+
+        return {
+
+            **candidate,
+
+            "fused_score": semantic_fallback,
+
             "evidence_components": {
-                "semantic": (
-                    semantic_score + 1.0
-                ) / 2.0
+                "semantic": semantic_fallback
             },
+
             "condition_coverage": None,
+
             "verification_status": "fusion_fallback",
+
             "score_type": "semantic_fallback_ranking"
         }
 
@@ -1539,25 +1722,26 @@ def _classification_limitations():
 
 
 # ============================================================
-# UNIFIED VISUAL SEARCH
+# UNIFIED VISUAL SEARCH — INPUT VALIDATION
 # ============================================================
 
-def unified_visual_search(
+def _validate_search_inputs(
     query,
     frames,
-    maximum_results=DEFAULT_MAXIMUM_RESULTS,
-    minimum_similarity=DEFAULT_MINIMUM_SIMILARITY,
-    required_objects=None,
-    require_standing=None
+    maximum_results,
+    minimum_similarity
 ):
-
-    if not isinstance(frames, (list, tuple)) or not frames:
-        return []
 
     query = str(query or "").strip()
 
     if not query:
-        return []
+        return None
+
+    if not isinstance(frames, (list, tuple)):
+        return None
+
+    if not frames:
+        return None
 
     maximum_results = max(
         1,
@@ -1578,175 +1762,389 @@ def unified_visual_search(
         )
     )
 
-    # --------------------------------------------------------
-    # QUERY PLANNING
-    # --------------------------------------------------------
-
-    request = prepare_search_request(query)
-
-    if required_objects is None:
-
-        requested_objects = request.get(
-            "required_objects",
-            []
+    return (
+        query,
+        maximum_results,
+        minimum_similarity
         )
 
-    else:
+# ============================================================
+# UNIFIED VISUAL SEARCH ENGINE
+# ============================================================
 
-        requested_objects = required_objects
+def unified_visual_search(
+    query,
+    frames,
+    maximum_results=10,
+    minimum_similarity=DEFAULT_MINIMUM_SIMILARITY,
+    required_objects=None,
+    require_standing=None
+):
 
-    if isinstance(requested_objects, str):
-        requested_objects = [requested_objects]
+    validated = _validate_search_inputs(
+        query,
+        frames,
+        maximum_results,
+        minimum_similarity
+    )
+
+    if validated is None:
+        return []
+
+    (
+        query,
+        maximum_results,
+        minimum_similarity
+    ) = validated
+
+    required_objects = required_objects or []
+
+    # --------------------------------------------------------
+    # UNDERSTAND QUERY
+    # --------------------------------------------------------
+
+    query_plan = prepare_search_request(query)
+
+    if not isinstance(query_plan, dict):
+        query_plan = {}
 
     requested_objects = list(dict.fromkeys(
-        _normalize_text(item)
-        for item in requested_objects
-        if _normalize_text(item)
+        _normalize_object_name(item)
+        for item in (
+            required_objects
+            or query_plan.get("objects", [])
+        )
+        if _normalize_object_name(item)
     ))
 
-    requested_activities = request.get(
-        "activities",
-        []
+    requested_activities = (
+        query_plan.get("activities", [])
+        or []
     )
 
-    requested_colors = request.get(
-        "requested_colors",
-        []
+    requested_attributes = (
+        query_plan.get("attributes", [])
+        or []
     )
 
-    if require_standing is None:
+    # --------------------------------------------------------
+    # SEMANTIC RETRIEVAL
+    # --------------------------------------------------------
 
-        require_standing = request.get(
-            "require_standing"
+    try:
+
+        retrieval_results = search_video_frames(
+            query=query,
+            frames=frames,
+            top_k=len(frames),
+            minimum_similarity=-1.0
         )
 
+    except Exception:
+
+        LOGGER.exception(
+            "Semantic retrieval failed."
+        )
+
+        return []
+
+    if not retrieval_results:
+        return []
+
     # --------------------------------------------------------
-    # SEARCH ALL SUPPLIED FRAMES
+    # NORMALIZE RETRIEVAL CANDIDATES
     # --------------------------------------------------------
 
-    video_groups = _group_frame_indices_by_video(
-        frames
-    )
+    candidates = []
 
-    candidates = _run_semantic_search(
-        query=query,
-        frames=frames,
-        minimum_similarity=minimum_similarity
+    for item in retrieval_results:
+
+        if not isinstance(item, dict):
+            continue
+
+        index = _safe_int(
+            item.get("index", item.get("frame_index", -1)),
+            -1
+        )
+
+        if index < 0 or index >= len(frames):
+            continue
+
+        similarity = _safe_float(
+            item.get(
+                "similarity",
+                item.get("score", 0.0)
+            ),
+            0.0
+        )
+
+        if similarity < minimum_similarity:
+            continue
+
+        candidate = dict(item)
+
+        candidate["index"] = index
+        candidate["frame_index"] = index
+        candidate["similarity"] = similarity
+
+        candidates.append(candidate)
+
+    candidates.sort(
+        key=lambda item: item["similarity"],
+        reverse=True
     )
 
     if not candidates:
         return []
 
+    # --------------------------------------------------------
+    # GROUP VIDEO FRAMES
+    # --------------------------------------------------------
+
+    video_groups = _group_frames_by_video(frames)
+
+    # Detailed verification is intentionally bounded.
     verification_limit = min(
         len(candidates),
         max(maximum_results * 10, 50),
         MAX_VERIFICATION_CANDIDATES
     )
 
-    results = []
+    verified_results = []
 
     # --------------------------------------------------------
-    # VERIFY TOP CANDIDATES
+    # CANDIDATE ANALYSIS
     # --------------------------------------------------------
 
     for candidate in candidates[:verification_limit]:
 
-        frame_index = _resolve_frame_index(
-            candidate,
-            len(frames)
-        )
+        index = candidate["index"]
 
-        image = _recover_candidate_image(
-            candidate,
-            frames
-        )
+        frame_record = frames[index]
+
+        image = get_frame_image(frame_record)
 
         if not _is_valid_image(image):
             continue
 
-        metadata = _get_candidate_metadata(
-            candidate,
-            frames
-        )
-
-        semantic_score = _safe_float(
-            candidate.get("similarity"),
-            -1.0
-        )
+        semantic_score = candidate["similarity"]
 
         # ----------------------------------------------------
         # VISUAL UNDERSTANDING
         # ----------------------------------------------------
 
-        visual_report = _inspect_candidate_image(
-            image
-        )
+        try:
 
-        object_evidence_sources = _normalize_object_evidence(
-            visual_report,
-            candidate
-        )
-
-        visual_objects = object_evidence_sources["visual"]
-        semantic_objects = object_evidence_sources["semantic"]
-
-        object_report = _object_match_report(
-            requested_objects,
-            visual_objects
-        )
-
-        object_verified = bool(
-            object_report.get("checked")
-            and not object_report.get("missing")
-            and object_report.get("matched")
-        )
-
-        # ----------------------------------------------------
-        # ATTRIBUTE ANALYSIS
-        # ----------------------------------------------------
-
-        attribute_report = _attribute_evidence(
-            image,
-            visual_objects,
-            requested_colors
-        )
-
-        # A person-region colour estimate is more relevant
-        # to appearance searches than a whole-scene estimate.
-        # It still does not establish garment identity.
-        if (
-            requested_colors
-            and not attribute_report.get("person_region_used")
-        ):
-
-            attribute_report["available"] = False
-            attribute_report["score"] = None
-
-            attribute_report["warning"] = (
-                "No detected person region was available. "
-                "Whole-scene colour is not used as clothing evidence."
+            visual_report = analyze_visual_content(
+                image,
+                query=query
             )
+
+            if not isinstance(visual_report, dict):
+                visual_report = {}
+
+        except Exception:
+
+            LOGGER.exception(
+                "Visual understanding failed for frame %s",
+                index
+            )
+
+            visual_report = {
+                "success": False,
+                "objects": [],
+                "relationships": [],
+                "limitations": []
+            }
+
+        # ----------------------------------------------------
+        # OBJECT EVIDENCE
+        # ----------------------------------------------------
+
+        detections = visual_report.get(
+            "objects",
+            []
+        )
+
+        if not isinstance(detections, list):
+            detections = []
+
+        object_report = {
+
+            "checked": False,
+
+            "requested": requested_objects,
+
+            "matched": [],
+
+            "missing": requested_objects,
+
+            "score": None,
+
+            "verified": False,
+
+            "warning": "Object evidence unavailable."
+        }
+
+        if requested_objects:
+
+            try:
+
+                object_report = evaluate_object_evidence(
+                    requested_objects,
+                    detections
+                )
+
+                if not isinstance(object_report, dict):
+                    object_report = {}
+
+                object_report["checked"] = bool(
+                    visual_report.get("success")
+                )
+
+                object_report["warning"] = (
+                    "Detector output is limited by model classes "
+                    "and image quality."
+                )
+
+                if not object_report["checked"]:
+                    object_report["score"] = None
+
+            except Exception:
+
+                LOGGER.exception(
+                    "Object evidence failed for frame %s",
+                    index
+                )
+
+        # ----------------------------------------------------
+        # ATTRIBUTE ESTIMATION
+        # ----------------------------------------------------
+
+        attribute_report = {
+
+            "available": False,
+
+            "score": None,
+
+            "estimated_color": None,
+
+            "confidence": None,
+
+            "warning": "Attribute estimation unavailable."
+        }
+
+        if requested_attributes:
+
+            try:
+
+                attribute_output = analyze_attributes(
+                    image
+                )
+
+                if not isinstance(attribute_output, dict):
+                    attribute_output = {}
+
+                color_output = attribute_output.get(
+                    "color_estimate",
+                    {}
+                )
+
+                if not isinstance(color_output, dict):
+                    color_output = {}
+
+                estimated_color = color_output.get(
+                    "color"
+                )
+
+                attribute_available = bool(
+                    attribute_output.get("success")
+                    and estimated_color
+                )
+
+                attribute_report = {
+
+                    "available": attribute_available,
+
+                    "score": (
+                        _safe_float(
+                            color_output.get("confidence"),
+                            0.0
+                        )
+                        if attribute_available
+                        else None
+                    ),
+
+                    "estimated_color": estimated_color,
+
+                    "confidence": color_output.get(
+                        "confidence"
+                    ),
+
+                    "warning": (
+                        "Heuristic colour estimate; "
+                        "not clothing classification."
+                    )
+                }
+
+            except Exception:
+
+                LOGGER.exception(
+                    "Attribute estimation failed for frame %s",
+                    index
+                )
 
         # ----------------------------------------------------
         # POSTURE ANALYSIS
         # ----------------------------------------------------
 
-        posture_report = _verify_candidate_posture(
-            image
-        )
+        posture_report = {
 
-        posture_verified = bool(
-            posture_report.get("verified")
-        )
+            "checked": False,
 
-        if (
-            require_standing is True
-            and _is_definitely_not_standing(posture_report)
-        ):
-            continue
+            "posture": None,
+
+            "standing": None,
+
+            "warning": "Posture analysis unavailable."
+        }
+
+        try:
+
+            pose_output = analyze_frame_pose(image)
+
+            if isinstance(pose_output, dict):
+
+                posture_report = {
+
+                    "checked": bool(
+                        pose_output.get("success")
+                    ),
+
+                    "posture": pose_output.get(
+                        "posture",
+                        pose_output.get("label")
+                    ),
+
+                    "standing": pose_output.get(
+                        "standing"
+                    ),
+
+                    "warning": (
+                        "Posture is a visual estimate, "
+                        "not a definitive classification."
+                    )
+                }
+
+        except Exception:
+
+            LOGGER.exception(
+                "Posture analysis failed for frame %s",
+                index
+            )
 
         # ----------------------------------------------------
-        # TEMPORAL ANALYSIS
+        # TEMPORAL ACTIVITY ANALYSIS
         # ----------------------------------------------------
 
         temporal_report = (
@@ -1763,145 +2161,98 @@ def unified_visual_search(
         )
 
         # ----------------------------------------------------
-        # EVIDENCE FUSION
+        # FUSION
         # ----------------------------------------------------
 
-        fusion = _fuse_result(
+        fusion_report = _fuse_result(
             semantic_score,
             object_report,
             attribute_report,
             activity_report
         )
 
-        final_score = _safe_float(
-            fusion.get("fused_score"),
-            (semantic_score + 1.0) / 2.0
+        fusion_score = _safe_float(
+            fusion_report.get(
+                "fused_score",
+                max(
+                    0.0,
+                    min(
+                        1.0,
+                        (semantic_score + 1.0) / 2.0
+                    )
+                )
+            ),
+            0.0
         )
+
+        # ----------------------------------------------------
+        # POSTURE FILTER
+        # ----------------------------------------------------
+
+        posture_verified = None
+
+        if require_standing is not None:
+
+            posture_verified = bool(
+                posture_report.get("checked")
+                and posture_report.get("standing") is True
+            )
 
         # ----------------------------------------------------
         # RESULT ASSEMBLY
         # ----------------------------------------------------
 
-        result = dict(candidate)
+        result = {
 
-        result.update({
+            "index": index,
 
-            "index": frame_index,
-
-            "frame_index": frame_index,
+            "frame_index": index,
 
             "image": image,
 
-            "video": metadata.get("video"),
+            "video": get_frame_video(frame_record),
 
-            "timestamp": metadata.get("timestamp"),
+            "timestamp": get_frame_timestamp(frame_record),
 
-            # Preserve the original cosine similarity.
             "similarity": semantic_score,
 
-            # Evidence-weighted ranking score.
-            "final_score": final_score,
+            "final_score": fusion_score,
 
-            "fused_score": final_score,
-
-            "score_type": fusion.get(
-                "score_type",
-                "evidence_weighted_ranking_not_probability"
-            ),
+            "fusion_score": fusion_score,
 
             "query": query,
 
-            "query_plan": request,
+            "query_plan": query_plan,
 
-            "semantic_match": (
-                semantic_score >= minimum_similarity
+            "semantic_match": True,
+
+            "verified_objects": object_report.get(
+                "matched",
+                []
             ),
 
-            # Detector-derived observations only.
-            "verified_objects": visual_objects,
+            "object_evidence": object_report,
 
-            # Keep semantic hints separate from observations.
-            "object_evidence": {
+            "object_verified": bool(
+                object_report.get("verified", False)
+                and object_report.get("checked", False)
+            ),
 
-                "available": object_report.get("checked", False),
-
-                "score": object_report.get("score"),
-
-                "visual_analysis": visual_objects,
-
-                "semantic_candidate": semantic_objects,
-
-                "requested": requested_objects,
-
-                "matched": object_report.get("matched", []),
-
-                "missing": object_report.get("missing", [])
-            },
-
-            "object_verified": object_verified,
-
-            "object_verification": {
-
-                "checked": object_report.get("checked"),
-
-                "detected": visual_objects,
-
-                "requested": requested_objects,
-
-                "matched": object_report.get("matched", []),
-
-                "missing": object_report.get("missing", []),
-
-                "score": object_report.get("score"),
-
-                "classification": object_report.get(
-                    "classification"
-                ),
-
-                "warning": object_report.get("warning")
-            },
-
-            # Attribute estimation is deliberately not
-            # presented as verified clothing recognition.
-            "attribute_evidence": attribute_report,
-
-            "attribute_verified": False,
-
-            "attribute_analysis": attribute_report,
+            "object_verification": object_report,
 
             "posture_verified": posture_verified,
 
-            "posture": {
-
-                "checked": posture_report.get("checked"),
-
-                "verified": posture_verified,
-
-                "posture": posture_report.get("posture"),
-
-                "confidence": posture_report.get("confidence"),
-
-                "reason": posture_report.get("reason")
-            },
+            "posture": posture_report,
 
             "activity_verified": False,
 
             "activity_match_estimate": activity_report,
 
-            "activity_evidence": {
-
-                "available": (
-                    activity_report.get("score") is not None
-                ),
-
-                "score": activity_report.get("score"),
-
-                "matched": activity_report.get("matched", []),
-
-                "warning": activity_report.get("warning")
-            },
-
             "temporal_analysis": temporal_report,
+
+            "attribute_verified": False,
+
+            "attribute_evidence": attribute_report,
 
             "relationship_verified": False,
 
@@ -1909,20 +2260,23 @@ def unified_visual_search(
 
                 "available": False,
 
-                "score": None,
+                "relationships": visual_report.get(
+                    "relationships",
+                    []
+                ),
 
                 "warning": (
-                    "No dedicated physical-interaction verifier "
-                    "is connected."
+                    "Spatial relationships do not prove "
+                    "physical interaction or ownership."
                 )
             },
 
-            "evidence_components": fusion.get(
+            "evidence_components": fusion_report.get(
                 "evidence_components",
                 {}
             ),
 
-            "condition_coverage": fusion.get(
+            "condition_coverage": fusion_report.get(
                 "condition_coverage"
             ),
 
@@ -1934,118 +2288,152 @@ def unified_visual_search(
                 temporal_report
             ),
 
-            "retrieval_engine": ENGINE_NAME,
+            "retrieval_engine": "CLIP",
 
-            "retrieval_version": ENGINE_VERSION,
+            "retrieval_version": "5.0",
+
+            "score_type": fusion_report.get(
+                "score_type",
+                "evidence_fusion_ranking"
+            ),
 
             "classification_limitations": (
                 _classification_limitations()
             )
-        })
+        }
 
-        results.append(result)
+        result["visual_analysis"] = visual_report
+
+        # A requested standing filter excludes frames
+        # without a positive standing estimate.
+        if (
+            require_standing is True
+            and posture_verified is not True
+        ):
+            continue
+
+        verified_results.append(result)
 
     # --------------------------------------------------------
     # FINAL RANKING
     # --------------------------------------------------------
 
-    results.sort(
+    verified_results.sort(
         key=lambda item: (
-            _safe_float(item.get("final_score"), 0.0),
-            _safe_float(item.get("similarity"), -1.0)
+            item.get("final_score", 0.0),
+            item.get("similarity", 0.0)
         ),
         reverse=True
     )
 
-    return results[:maximum_results]
+    return verified_results[:maximum_results]
 
 
 # ============================================================
-# ENGINE DIAGNOSTICS
+# SEARCH ENGINE DIAGNOSTICS
 # ============================================================
 
 def search_engine_status():
 
-    try:
-        pose_status = pose_engine_status()
-
-    except Exception:
-
-        pose_status = {
-            "available": False,
-            "error": "Pose diagnostics unavailable."
-        }
-
-    return {
-
-        "success": True,
+    status = {
 
         "engine": ENGINE_NAME,
 
         "version": ENGINE_VERSION,
 
-        "integrations": {
+        "available": False,
 
-            "query_planner": "integrated",
-
-            "visual_understanding": "integrated",
-
-            "attribute_analysis": "integrated",
-
-            "search_fusion": "integrated",
-
-            "semantic_search": "integrated",
-
-            "pose_verification": "integrated"
-        },
-
-        "pose_analysis": pose_status,
-
-        "retrieval_policy": {
-
-            "semantic_search_scope": "all_supplied_frames",
-
-            "verification_candidate_limit": (
-                MAX_VERIFICATION_CANDIDATES
-            ),
-
-            "default_display_limit": (
-                DEFAULT_MAXIMUM_RESULTS
-            )
-        },
-
-        "supported_features": [
-
-            "natural_language_query_planning",
-
-            "multi_condition_query_parsing",
-
-            "multi_video_semantic_retrieval",
-
-            "visual_object_analysis",
-
-            "object_synonym_matching",
-
-            "heuristic_region_color_estimation",
-
-            "evidence_weighted_candidate_ranking",
-
-            "single_frame_posture_estimation",
-
-            "video_specific_temporal_estimation",
-
-            "source_frame_recovery",
-
-            "video_metadata_preservation",
-
-            "uncertainty_aware_evidence_reporting"
-        ],
+        "modules": {},
 
         "limitations": _classification_limitations()
     }
 
+    module_checks = {
+
+        "semantic_search": (
+            "search_video_frames" in globals()
+        ),
+
+        "visual_understanding": (
+            "analyze_visual_content" in globals()
+        ),
+
+        "object_evidence": (
+            "evaluate_object_evidence" in globals()
+        ),
+
+        "attribute_analysis": (
+            "analyze_attributes" in globals()
+        ),
+
+        "pose_analysis": (
+            "analyze_frame_pose" in globals()
+        ),
+
+        "temporal_analysis": (
+            "analyze_pose_sequence" in globals()
+        ),
+
+        "evidence_fusion": (
+            "fuse_candidate" in globals()
+        )
+    }
+
+    status["modules"] = module_checks
+
+    status["available"] = bool(
+        module_checks["semantic_search"]
+    )
+
+    status["fully_connected"] = all(
+        module_checks.values()
+    )
+
+    return status
+
 
 # ============================================================
-# END OF HK AURA UNIFIED VISUAL SEARCH ENGINE V7.3
+# MODULE SELF-DIAGNOSTIC
 # ============================================================
+
+def validate_search_engine():
+
+    status = search_engine_status()
+
+    errors = []
+
+    if not status["modules"]["semantic_search"]:
+        errors.append("Semantic retrieval is unavailable.")
+
+    if not status["modules"]["visual_understanding"]:
+        errors.append("Visual understanding is unavailable.")
+
+    if not status["modules"]["evidence_fusion"]:
+        errors.append("Evidence fusion is unavailable.")
+
+    return {
+
+        "success": not errors,
+
+        "engine_status": status,
+
+        "errors": errors,
+
+        "message": (
+            "Search engine checks passed."
+            if not errors
+            else "Some search engine modules are unavailable."
+        )
+    }
+
+
+# ============================================================
+# PUBLIC API ALIASES
+# ============================================================
+
+search = unified_visual_search
+
+run_visual_search = unified_visual_search
+
+get_search_engine_status = search_engine_status
 
