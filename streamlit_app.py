@@ -2159,3 +2159,84 @@ st.caption("Student Innovation Prototype")
 st.caption("Presented by Hemanth Kiran")
 
 st.divider()
+
+
+# ============================================================
+# HK AURA AI — INTELLIGENCE ASSISTANT
+# ============================================================
+
+st.divider()
+st.header("🧠 AURA Intelligence Assistant")
+st.caption("Ask questions about an image from your analysed footage.")
+
+if not AURA_BRAIN_AVAILABLE:
+
+    st.error("AURA BRAIN is unavailable.")
+    st.code(AURA_BRAIN_ERROR or "Unknown import error")
+
+else:
+
+    aura_question = st.text_input(
+        "Ask AURA",
+        placeholder="Example: What objects are visible?"
+    )
+
+    if st.button("Analyse with AURA", key="aura_brain_button"):
+
+        if not aura_question.strip():
+            st.warning("Enter a question first.")
+
+        elif not st.session_state.get("aura_frames"):
+
+            st.warning(
+                "Please process a video before asking AURA."
+            )
+
+        else:
+
+            frames = st.session_state.get("aura_frames", [])
+
+            selected_frame = frames[-1]
+
+            if isinstance(selected_frame, dict):
+                selected_image = selected_frame.get("image")
+
+                if selected_image is None:
+                    selected_image = selected_frame.get("frame")
+
+                if selected_image is None:
+                    selected_image = selected_frame.get("img")
+            else:
+                selected_image = selected_frame
+
+            if selected_image is None:
+                st.error("No valid image found in the selected frame.")
+
+            else:
+                with st.spinner("AURA is analysing visual evidence..."):
+
+                    result = ask_aura(
+                        selected_image,
+                        aura_question
+                    )
+
+                if result.get("success"):
+
+                    st.success("Analysis completed.")
+
+                    st.write(result.get("answer", ""))
+
+                    with st.expander("View visual evidence"):
+                        st.json(result.get("evidence", []))
+
+                    with st.expander("View spatial relationships"):
+                        st.json(result.get("relationships", []))
+
+                else:
+                    st.error(
+                        result.get(
+                            "answer",
+                            result.get("error", "Analysis failed.")
+                        )
+                    )
+                    
