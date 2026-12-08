@@ -1979,25 +1979,20 @@ if aura_rows:
 
         st.subheader("🖼️ Detection Frame Gallery")
 
-        gallery_frames = []
+                gallery_frames = []
 
         for frame_record in gallery_records:
 
-    image = frame_record.get("image")
+            if not isinstance(frame_record, dict):
+                continue
 
-    if image is None:
-        image = frame_record.get("frame")
+            frame_objects = safe_list(
+                frame_record.get("objects")
+            )
 
-    if image is None:
-        continue
-
-    gallery_frames.append(
-        {
-            "image": image,
-            "timestamp": frame_record.get("timestamp"),
-            "video": frame_record.get("video"),
-        }
-    )
+            frame_video = safe_text(
+                frame_record.get("video")
+            )
 
             object_names = {
                 safe_text(
@@ -2013,19 +2008,17 @@ if aura_rows:
                 continue
 
             if selected_objects and not (
-                object_names.intersection(
-                    selected_objects
-                )
+                object_names.intersection(selected_objects)
             ):
                 continue
 
             image = frame_record.get("image")
 
-if image is None:
-    image = frame_record.get("image")
+            if image is None:
+                image = frame_record.get("frame")
 
-if image is None:
-    image = frame_record.get("frame")
+            if image is None:
+                continue
 
             gallery_frames.append(
                 (frame_record, image)
