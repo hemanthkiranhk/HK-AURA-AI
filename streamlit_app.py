@@ -1986,6 +1986,14 @@ if aura_rows:
             if not isinstance(frame_record, dict):
                 continue
 
+                    gallery_records = st.session_state.get(
+            "gallery_records",
+            []
+        )
+
+        if not isinstance(gallery_records, list):
+            gallery_records = []
+
             frame_objects = safe_list(
                 frame_record.get("objects")
             )
