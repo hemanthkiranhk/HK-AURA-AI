@@ -847,8 +847,9 @@ def analyze_candidate_temporal_window(
     try:
 
         temporal_result = analyze_pose_sequence(
-            frames=sequence_frames,
-            timestamps=timestamps
+    frames=sequence_frames,
+    timestamps=timestamps,
+    verifier=get_pose_verifier()
         )
 
         if not isinstance(temporal_result, dict):
