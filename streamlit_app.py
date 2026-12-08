@@ -1981,18 +1981,23 @@ if aura_rows:
 
         gallery_frames = []
 
-        for frame_record in aura_frames:
+        for frame_record in gallery_records:
 
-            if not isinstance(frame_record, dict):
-                continue
+    image = frame_record.get("image")
 
-            frame_video = safe_text(
-                frame_record.get("video")
-            )
+    if image is None:
+        image = frame_record.get("frame")
 
-            frame_objects = safe_list(
-                frame_record.get("objects")
-            )
+    if image is None:
+        continue
+
+    gallery_frames.append(
+        {
+            "image": image,
+            "timestamp": frame_record.get("timestamp"),
+            "video": frame_record.get("video"),
+        }
+    )
 
             object_names = {
                 safe_text(
