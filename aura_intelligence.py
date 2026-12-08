@@ -282,8 +282,14 @@ def analyze_objects(
                 continue
 
             label = item.get(
-                "label",
-                item.get("class_name", item.get("name", ""))
+    "label",
+    item.get(
+        "object",
+        item.get(
+            "class_name",
+            item.get("name", "")
+        )
+    )
             )
 
             normalized_objects.append({
