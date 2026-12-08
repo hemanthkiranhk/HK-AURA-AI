@@ -1786,8 +1786,7 @@ elif st.session_state.get("semantic_search_results"):
     verified_count = sum(
         1
         for result in results
-        if result.get("verification_status")
-        == "Required objects detected"
+        if result.get("object_verified", False)
     )
 
     st.success(
