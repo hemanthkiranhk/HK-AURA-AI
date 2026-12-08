@@ -292,13 +292,10 @@ def prepare_search_request(query):
         "visible_descriptors"
     )
 
-    conditions = planner_report.get(
-        "conditions",
-        []
-    )
+    conditions = planner_report.get("conditions", {})
 
-    if not isinstance(conditions, (list, tuple)):
-        conditions = []
+if not isinstance(conditions, dict):
+    conditions = {}
 
     return {
 
