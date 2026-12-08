@@ -2062,51 +2062,152 @@ else:
     st.subheader("📁 Export Analysis")
 
     csv_data = filtered_df.to_csv(
-        index=False
-    ).encode("utf-8")
 
-    export_col1, export_col2 = st.columns(2)
+        # ----------------------------------------------------
+        # DETECTION RECORDS
+        # ----------------------------------------------------
 
-    with export_col1:
+        st.divider()
+        st.subheader("Detection Records")
 
-        st.download_button(
-            label="⬇️ Download Detection CSV",
-            data=csv_data,
-            file_name="hk_aura_detection_report.csv",
-            mime="text/csv",
+        st.dataframe(
+            filtered_df.sort_values(
+                by=["Video", "Timestamp"],
+                ascending=[True, True]
+            ),
             use_container_width=True,
-            key="aura_detection_csv"
+            hide_index=True
         )
 
-    with export_col2:
+        # ----------------------------------------------------
+        # DETECTION FRAME GALLERY
+        # ----------------------------------------------------
 
-        report_summary = (
-            filtered_df["Object"]
-            .value_counts()
-            .rename_axis("Object")
-            .reset_index(name="Observations")
+        st.divider()
+        st.subheader("🖼️ Analysed Frame Gallery")
+
+        gallery_frames = []
+
+        for frame_record in gallery_records:
+
+            if not isinstance(frame_record, dict):
+                continue
+
+            frame_objects = safe_list(
+                frame_record.get("objects")
+            )
+
+            frame_video = safe_text(
+                frame_record.get("video")
+            )
+
+            object_names = {
+                safe_text(
+                    item.get("object")
+                    or item.get("label")
+                    or item.get("class_name")
+                )
+                for item in frame_objects
+                if isinstance(item, dict)
+            }
+
+            if selected_videos and frame_video not in selected_videos:
+                continue
+
+            if selected_objects and not object_names.intersection(
+                selected_objects
+            ):
+                continue
+
+            image = frame_record.get("image")
+
+            if image is None:
+                image = frame_record.get("frame")
+
+            if image is None:
+                continue
+
+            gallery_frames.append((frame_record, image))
+
+        if gallery_frames:
+
+            gallery_limit = min(len(gallery_frames), 100)
+
+            for index, (record, image) in enumerate(
+                gallery_frames[:gallery_limit]
+            ):
+
+                with st.container(border=True):
+
+                    st.image(
+                        image,
+                        caption=f"Frame {index + 1}",
+                        use_container_width=True
+                    )
+
+                    st.caption(
+                        f"Video: {safe_text(record.get('video'))}"
+                    )
+
+        else:
+
+            st.info(
+                "No frames match the selected gallery filters."
+            )
+
+        # ----------------------------------------------------
+        # CSV EXPORT
+        # ----------------------------------------------------
+
+        st.divider()
+        st.subheader("📁 Export Analysis")
+
+        csv_data = filtered_df.to_csv(
+            index=False
+        ).encode("utf-8")
+
+        export_col1, export_col2 = st.columns(2)
+
+        with export_col1:
+
+            st.download_button(
+                label="⬇️ Download Detection CSV",
+                data=csv_data,
+                file_name="hk_aura_detection_report.csv",
+                mime="text/csv",
+                use_container_width=True,
+                key="aura_detection_csv"
+            )
+
+        with export_col2:
+
+            report_summary = (
+                filtered_df["Object"]
+                .value_counts()
+                .rename_axis("Object")
+                .reset_index(name="Observations")
+            )
+
+            pdf_data = create_pdf(
+                filtered_df,
+                report_summary
+            )
+
+            st.download_button(
+                label="⬇️ Download PDF Report",
+                data=pdf_data,
+                file_name="hk_aura_analysis_report.pdf",
+                mime="application/pdf",
+                use_container_width=True,
+                key="aura_detection_pdf"
+            )
+
+    else:
+
+        st.warning(
+            "Detection records have an unexpected data structure. "
+            "Check the object detection module output."
         )
-
-        pdf_data = create_pdf(
-            filtered_df,
-            report_summary
-        )
-
-        st.download_button(
-            label="⬇️ Download PDF Report",
-            data=pdf_data,
-            file_name="hk_aura_analysis_report.pdf",
-            mime="application/pdf",
-            use_container_width=True,
-            key="aura_detection_pdf"
-        )
-
-else:
-
-    st.warning(
-        "Detection records have an unexpected data structure. "
-        "Check the object detection module output."
-)
 
 else:
 
@@ -2114,7 +2215,7 @@ else:
         "No object observations are available yet. "
         "Upload and analyse a video to populate this dashboard."
     )
-
+    
 
 # ============================================================
 # SEMANTIC FRAME LIBRARY
