@@ -1,7 +1,8 @@
 
 # ============================================================
 # HK AURA AI — INTELLIGENCE AND QUERY UNDERSTANDING
-# VERSION 3.0
+# VERSION 4.0
+# ONE VISION. ONE INTELLIGENCE.
 # ============================================================
 
 import re
@@ -16,9 +17,7 @@ from object_detection import detect_objects
 
 # ============================================================
 # OBJECT VOCABULARY
-# Maps natural-language terms to detectable object classes.
 # ============================================================
-
 
 AURA_OBJECT_TERMS = {
     "person": [
@@ -35,15 +34,15 @@ AURA_OBJECT_TERMS = {
     "cat": ["cat", "kitten"],
     "backpack": ["backpack", "rucksack"],
     "handbag": ["handbag", "purse"],
-    "suitcase": ["suitcase", "luggage"],
     "bag": ["bag", "bags"],
+    "suitcase": ["suitcase", "luggage"],
     "bottle": ["bottle", "water bottle"],
     "chair": ["chair", "seat"],
     "laptop": ["laptop", "computer"],
     "cell phone": ["phone", "mobile", "cell phone"],
     "sports ball": ["ball", "sports ball"],
     "train": ["train"],
-    "traffic light": ["traffic light"],
+    "traffic light": ["traffic light", "signal light"],
     "umbrella": ["umbrella"],
     "book": ["book"],
     "cup": ["cup", "mug"],
@@ -51,10 +50,13 @@ AURA_OBJECT_TERMS = {
     "mouse": ["computer mouse"],
     "tv": ["television", "tv"],
     "bowl": ["bowl"],
-    "clock": ["clock", "watch"],
+    "clock": ["clock"],
     "helmet": ["helmet"],
     "tie": ["tie", "neck tie"],
-    "sunglasses": ["sunglasses"],
+    "sunglasses": [
+        "sunglasses", "sun glasses", "cooling glass",
+        "cooling glasses", "dark glasses"
+    ],
     "scissors": ["scissors"],
     "remote": ["remote control"],
     "banana": ["banana"],
@@ -62,7 +64,6 @@ AURA_OBJECT_TERMS = {
     "sandwich": ["sandwich"],
     "pizza": ["pizza"]
 }
-
 
 
 # ============================================================
@@ -74,22 +75,27 @@ AURA_ATTRIBUTES = [
     "yellow", "orange", "pink", "purple", "brown",
     "gray", "grey", "dark", "light",
     "small", "large", "big", "long", "short",
-    "bright", "dark-colored", "striped",
-    "spotted", "printed", "transparent"
+    "bright", "striped", "spotted", "printed",
+    "transparent"
 ]
 
 
 # ============================================================
-# ACTIVITIES AND ACTION WORDS
-# These are query hints, not proof of an action.
+# ACTIONS
 # ============================================================
 
 AURA_ACTIVITY_TERMS = [
-    "standing", "walking", "running", "sitting",
-    "carrying", "holding", "riding", "entering",
-    "leaving", "opening", "closing", "looking",
-    "talking", "using", "wearing", "reaching",
-    "bending", "jumping", "waiting", "crossing"
+    "standing", "stand", "walking", "walk",
+    "running", "run", "sitting", "sit",
+    "carrying", "carry", "holding", "hold",
+    "riding", "ride", "entering", "enter",
+    "leaving", "leave", "opening", "open",
+    "closing", "close", "looking", "look",
+    "talking", "talk", "using", "use",
+    "wearing", "wear", "reaching", "bend",
+    "bending", "jumping", "jump", "waiting",
+    "wait", "crossing", "cross", "following",
+    "follow"
 ]
 
 
@@ -98,11 +104,127 @@ AURA_ACTIVITY_TERMS = [
 # ============================================================
 
 AURA_RELATION_TERMS = [
-    "near", "next to", "beside", "behind",
-    "in front of", "inside", "outside",
-    "under", "above", "between", "on",
-    "in", "with", "holding", "carrying"
+    "next to", "in front of", "in front",
+    "behind", "beside", "between",
+    "near", "inside", "outside",
+    "under", "above", "with",
+    "holding", "carrying", "following"
 ]
+
+
+# ============================================================
+# QUERY NORMALIZATION
+# ============================================================
+
+def normalize_query(query: str) -> str:
+
+    query = str(query).lower().strip()
+
+    query = re.sub(r"[^a-z0-9\s-]", " ", query)
+
+    query = re.sub(r"\s+", " ", query)
+
+    return query
+
+
+def contains_phrase(text: str, phrase: str) -> bool:
+
+    pattern = r"(?<!\w)" + re.escape(phrase) + r"(?!\w)"
+
+    return bool(re.search(pattern, text))
+
+
+# ============================================================
+# NATURAL LANGUAGE UNDERSTANDING
+# ============================================================
+
+def understand_search_request(query: str) -> Dict[str, Any]:
+
+    normalized = normalize_query(query)
+
+    requested_objects = []
+    requested_activities = []
+    requested_attributes = []
+    requested_relations = []
+
+    # Objects
+    for object_name, synonyms in AURA_OBJECT_TERMS.items():
+
+        for synonym in synonyms:
+
+            if contains_phrase(normalized, synonym):
+
+                if object_name not in requested_objects:
+                    requested_objects.append(object_name)
+
+                break
+
+    # Activities
+    for activity in AURA_ACTIVITY_TERMS:
+
+        if contains_phrase(normalized, activity):
+
+            if activity not in requested_activities:
+                requested_activities.append(activity)
+
+    # Attributes
+    for attribute in AURA_ATTRIBUTES:
+
+        if contains_phrase(normalized, attribute):
+
+            requested_attributes.append(attribute)
+
+    # Relationships
+    for relation in AURA_RELATION_TERMS:
+
+        if contains_phrase(normalized, relation):
+
+            requested_relations.append(relation)
+
+    # Remove duplicate activity variants.
+    if "stand" in requested_activities and "standing" in requested_activities:
+        requested_activities.remove("stand")
+
+    if "walk" in requested_activities and "walking" in requested_activities:
+        requested_activities.remove("walk")
+
+    if "run" in requested_activities and "running" in requested_activities:
+        requested_activities.remove("run")
+
+    if "carry" in requested_activities and "carrying" in requested_activities:
+        requested_activities.remove("carry")
+
+    if "hold" in requested_activities and "holding" in requested_activities:
+        requested_activities.remove("hold")
+
+    if "wear" in requested_activities and "wearing" in requested_activities:
+        requested_activities.remove("wear")
+
+    return {
+        "normalized_query": normalized,
+        "requested_objects": requested_objects,
+        "requested_activities": requested_activities,
+        "requested_attributes": requested_attributes,
+        "requested_relations": requested_relations,
+
+        "requires_visual_understanding": True,
+        "requires_object_detection": bool(requested_objects),
+
+        "requires_pose_analysis": any(
+            activity in requested_activities
+            for activity in [
+                "standing", "walking", "running", "sitting"
+            ]
+        ),
+
+        "requires_relationship_analysis": bool(
+            requested_relations
+        ),
+
+        "requires_attribute_analysis": bool(
+            requested_attributes
+        )
+    }
 
 
 # ============================================================
@@ -148,73 +270,6 @@ def prepare_image(image: Any):
 
 
 # ============================================================
-# QUERY NORMALIZATION
-# ============================================================
-
-def normalize_query(query: str) -> str:
-
-    query = str(query).lower().strip()
-
-    query = re.sub(r"[^a-z0-9\s-]", " ", query)
-
-    query = re.sub(r"\s+", " ", query)
-
-    return query
-
-
-# ============================================================
-# QUERY UNDERSTANDING
-# ============================================================
-
-
-def understand_search_request(query: str) -> Dict[str, Any]:
-
-    normalized = normalize_query(query)
-    words = set(normalized.split())
-
-    requested_objects = []
-    requested_activities = []
-    requested_attributes = []
-    requested_relations = []
-
-    for object_name, synonyms in AURA_OBJECT_TERMS.items():
-
-        for synonym in synonyms:
-            if synonym in normalized.split() if " " not in synonym else synonym in normalized:
-                if object_name not in requested_objects:
-                    requested_objects.append(object_name)
-                break
-
-    for activity in AURA_ACTIVITY_TERMS:
-        if activity in words:
-            requested_activities.append(activity)
-
-    for attribute in AURA_ATTRIBUTES:
-        if attribute in words:
-            requested_attributes.append(attribute)
-
-    for relation in AURA_RELATION_TERMS:
-        if relation in normalized:
-            requested_relations.append(relation)
-
-    return {
-        "normalized_query": normalized,
-        "requested_objects": requested_objects,
-        "requested_activities": requested_activities,
-        "requested_attributes": requested_attributes,
-        "requested_relations": requested_relations,
-        "requires_visual_understanding": True,
-        "requires_object_detection": bool(requested_objects),
-        "requires_pose_analysis": any(
-            word in words
-            for word in ["standing", "sitting", "walking", "running"]
-        ),
-        "requires_relationship_analysis": bool(requested_relations)
-    }
-    
-
-
-# ============================================================
 # OBJECT DETECTION
 # ============================================================
 
@@ -247,51 +302,24 @@ def analyze_objects(
             confidence=confidence
         )
 
-        if isinstance(detections, dict):
-
-            objects = detections.get(
-                "objects",
-                detections.get("detections", [])
-            )
-
-        elif isinstance(detections, list):
-
-            objects = detections
-
-        else:
-
-            objects = []
-
         normalized_objects = []
 
-        for item in objects:
+        for item in detections:
 
             if not isinstance(item, dict):
                 continue
 
             label = item.get(
-    "label",
-    item.get(
-        "object",
-        item.get(
-            "class_name",
-            item.get("name", "")
-        )
-    )
+                "object",
+                item.get("label", item.get("name", ""))
             )
 
             normalized_objects.append({
                 "label": str(label).lower(),
                 "confidence": float(
-                    item.get(
-                        "confidence",
-                        item.get("score", 0.0)
-                    )
+                    item.get("confidence", 0.0)
                 ),
-                "box": item.get(
-                    "box",
-                    item.get("bbox")
-                )
+                "box": item.get("box")
             })
 
         return {
@@ -318,38 +346,38 @@ def evaluate_object_evidence(
     requested_objects: List[str]
 ) -> Dict[str, Any]:
 
-    if not isinstance(analysis, dict):
+    if not isinstance(analysis, dict) or not analysis.get("success"):
 
         return {
             "verified": False,
             "detected_objects": [],
             "missing_objects": requested_objects,
-            "reason": "Invalid analysis"
-        }
-
-    if not analysis.get("success"):
-
-        return {
-            "verified": False,
-            "detected_objects": [],
-            "missing_objects": requested_objects,
-            "reason": analysis.get(
-                "error",
-                "Object detection failed"
-            )
+            "reason": "Object analysis unavailable"
         }
 
     detected = {
         item["label"]
         for item in analysis.get("objects", [])
-        if isinstance(item, dict)
     }
 
-    missing = [
-        requested
-        for requested in requested_objects
-        if requested.lower() not in detected
-    ]
+    aliases = {
+        "people": {"person"},
+        "human": {"person"},
+        "bag": {"handbag", "backpack", "suitcase"},
+        "vehicle": {"car", "bus", "truck", "motorcycle", "bicycle"}
+    }
+
+    missing = []
+
+    for requested in requested_objects:
+
+        accepted = aliases.get(
+            requested.lower(),
+            {requested.lower()}
+        )
+
+        if not detected.intersection(accepted):
+            missing.append(requested)
 
     return {
         "verified": len(missing) == 0,
@@ -389,10 +417,8 @@ def describe_visual_content(image: Any) -> Dict[str, Any]:
         "width": int(width),
         "height": int(height),
         "orientation": (
-            "landscape"
-            if width > height
-            else "portrait"
-            if height > width
+            "landscape" if width > height
+            else "portrait" if height > width
             else "square"
         ),
         "aspect_ratio": round(
@@ -421,7 +447,7 @@ def analyze_image(image: Any) -> Dict[str, Any]:
 
 
 # ============================================================
-# FRAME ANALYSIS FOR A QUERY
+# FRAME ANALYSIS
 # ============================================================
 
 def analyze_frame_for_query(
@@ -442,10 +468,16 @@ def analyze_frame_for_query(
         "query": request,
         "analysis": analysis,
         "object_evidence": evidence,
+
         "activities_verified": False,
-        "activity_note": (
-            "Activities require a dedicated action-recognition "
-            "or temporal video model."
+        "attributes_verified": False,
+        "relationships_verified": False,
+
+        "verification_note": (
+            "Query parsing identifies requested conditions. "
+            "Dedicated visual and temporal models are still "
+            "needed to verify actions, clothing attributes "
+            "and object relationships."
         )
-    }
+            }
     
