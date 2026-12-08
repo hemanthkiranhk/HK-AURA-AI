@@ -1,8 +1,7 @@
 
 # ============================================================
-# HK AURA AI — UNIFIED VISUAL INTELLIGENCE
-# VERSION 2.1
-# ONE VISION. ONE INTELLIGENCE.
+# HK AURA AI — INTELLIGENCE AND QUERY UNDERSTANDING
+# VERSION 3.0
 # ============================================================
 
 import re
@@ -10,60 +9,135 @@ import cv2
 import numpy as np
 
 from PIL import Image
-from typing import Dict, Any
+from typing import Any, Dict, List
 
 from object_detection import detect_objects
 
 
 # ============================================================
-# CONFIGURATION
+# OBJECT VOCABULARY
+# Maps natural-language terms to detectable object classes.
 # ============================================================
 
-AURA_VERSION = "2.1"
-
-DEFAULT_CONFIDENCE = 0.30
+AURA_OBJECT_TERMS = {
+    "person": [
+        "person", "people", "human", "man", "woman",
+        "girl", "girls", "boy", "boys", "someone",
+        "somebody", "individual", "pedestrian"
+    ],
+    "car": ["car", "cars", "vehicle", "automobile"],
+    "bus": ["bus", "buses"],
+    "truck": ["truck", "lorry"],
+    "bicycle": ["bicycle", "bike", "cycle"],
+    "motorcycle": ["motorcycle", "motorbike"],
+    "dog": ["dog", "puppy"],
+    "cat": ["cat", "kitten"],
+    "backpack": ["backpack", "rucksack"],
+    "handbag": ["handbag", "purse"],
+    "suitcase": ["suitcase", "luggage"],
+    "bottle": ["bottle", "water bottle"],
+    "chair": ["chair", "seat"],
+    "laptop": ["laptop", "computer"],
+    "cell phone": ["phone", "mobile", "cell phone"],
+    "sports ball": ["ball", "sports ball"],
+    "train": ["train"],
+    "traffic light": ["traffic light"],
+    "umbrella": ["umbrella"],
+    "book": ["book"],
+    "cup": ["cup", "mug"],
+    "keyboard": ["keyboard"],
+    "mouse": ["computer mouse"],
+    "tv": ["television", "tv"],
+    "bowl": ["bowl"],
+    "clock": ["clock", "watch"],
+    "helmet": ["helmet"],
+    "tie": ["tie", "neck tie"],
+    "sunglasses": ["sunglasses"],
+    "scissors": ["scissors"],
+    "remote": ["remote control"],
+    "banana": ["banana"],
+    "apple": ["apple"],
+    "sandwich": ["sandwich"],
+    "pizza": ["pizza"],
+    "bicycle": ["bicycle", "bike", "cycle"]
+}
 
 
 # ============================================================
-# PART 1 — IMAGE CONVERSION
+# ATTRIBUTES
 # ============================================================
 
-def prepare_image(image):
+AURA_ATTRIBUTES = [
+    "red", "blue", "green", "black", "white",
+    "yellow", "orange", "pink", "purple", "brown",
+    "gray", "grey", "dark", "light",
+    "small", "large", "big", "long", "short",
+    "bright", "dark-colored", "striped",
+    "spotted", "printed", "transparent"
+]
+
+
+# ============================================================
+# ACTIVITIES AND ACTION WORDS
+# These are query hints, not proof of an action.
+# ============================================================
+
+AURA_ACTIVITY_TERMS = [
+    "standing", "walking", "running", "sitting",
+    "carrying", "holding", "riding", "entering",
+    "leaving", "opening", "closing", "looking",
+    "talking", "using", "wearing", "reaching",
+    "bending", "jumping", "waiting", "crossing"
+]
+
+
+# ============================================================
+# RELATIONSHIPS
+# ============================================================
+
+AURA_RELATION_TERMS = [
+    "near", "next to", "beside", "behind",
+    "in front of", "inside", "outside",
+    "under", "above", "between", "on",
+    "in", "with", "holding", "carrying"
+]
+
+
+# ============================================================
+# IMAGE PREPARATION
+# ============================================================
+
+def prepare_image(image: Any):
 
     if image is None:
         return None
 
-    if isinstance(image, Image.Image):
-        return image.convert("RGB")
-
-    if not isinstance(image, np.ndarray):
-        return None
-
-    if image.size == 0:
-        return None
-
     try:
 
-        if image.ndim == 2:
-            return Image.fromarray(image).convert("RGB")
+        if isinstance(image, Image.Image):
+            return image.convert("RGB")
 
-        if image.ndim == 3 and image.shape[2] == 3:
+        if isinstance(image, np.ndarray):
 
-            rgb = cv2.cvtColor(
-                image,
-                cv2.COLOR_BGR2RGB
-            )
+            if image.size == 0:
+                return None
 
-            return Image.fromarray(rgb)
+            if image.ndim == 2:
+                return cv2.cvtColor(
+                    image,
+                    cv2.COLOR_GRAY2BGR
+                )
 
-        if image.ndim == 3 and image.shape[2] == 4:
+            if image.ndim == 3 and image.shape[2] == 4:
+                image = cv2.cvtColor(
+                    image,
+                    cv2.COLOR_BGRA2BGR
+                )
 
-            rgb = cv2.cvtColor(
-                image,
-                cv2.COLOR_BGRA2RGB
-            )
+            if image.ndim != 3 or image.shape[2] != 3:
+                return None
 
-            return Image.fromarray(rgb)
+            return np.ascontiguousarray(image)
 
     except Exception:
         return None
@@ -72,13 +146,94 @@ def prepare_image(image):
 
 
 # ============================================================
-# PART 2 — OBJECT ANALYSIS
+# QUERY NORMALIZATION
+# ============================================================
+
+def normalize_query(query: str) -> str:
+
+    query = str(query).lower().strip()
+
+    query = re.sub(r"[^a-z0-9\s-]", " ", query)
+
+    query = re.sub(r"\s+", " ", query)
+
+    return query
+
+
+# ============================================================
+# QUERY UNDERSTANDING
+# ============================================================
+
+def understand_search_request(query: str) -> Dict[str, Any]:
+
+    normalized = normalize_query(query)
+
+    words = set(normalized.split())
+
+    requested_objects = []
+
+    requested_activities = []
+
+    requested_attributes = []
+
+    requested_relations = []
+
+    # Find object synonyms.
+    for object_name, synonyms in AURA_OBJECT_TERMS.items():
+
+        for synonym in synonyms:
+
+            if " " in synonym:
+
+                if synonym in normalized:
+                    if object_name not in requested_objects:
+                        requested_objects.append(object_name)
+
+                    break
+
+            elif synonym in words:
+
+                if object_name not in requested_objects:
+                    requested_objects.append(object_name)
+
+                break
+
+    # Find activities.
+    for activity in AURA_ACTIVITY_TERMS:
+
+        if activity in normalized:
+            requested_activities.append(activity)
+
+    # Find visual attributes.
+    for attribute in AURA_ATTRIBUTES:
+
+        if attribute in words:
+            requested_attributes.append(attribute)
+
+    # Find spatial relationships.
+    for relation in AURA_RELATION_TERMS:
+
+        if relation in normalized:
+            requested_relations.append(relation)
+
+    return {
+        "normalized_query": normalized,
+        "requested_objects": requested_objects,
+        "requested_activities": requested_activities,
+        "requested_attributes": requested_attributes,
+        "requested_relations": requested_relations,
+        "requires_visual_understanding": True
+    }
+
+
+# ============================================================
+# OBJECT DETECTION
 # ============================================================
 
 def analyze_objects(
-    image,
-    confidence=DEFAULT_CONFIDENCE
-):
+    image: Any,
+    confidence: float = 0.30
+) -> Dict[str, Any]:
 
     prepared = prepare_image(image)
 
@@ -90,79 +245,135 @@ def analyze_objects(
             "error": "Invalid image"
         }
 
-    rgb = np.asarray(prepared)
+    if isinstance(prepared, Image.Image):
 
-    bgr = cv2.cvtColor(
-        rgb,
-        cv2.COLOR_RGB2BGR
-    )
+        prepared = cv2.cvtColor(
+            np.array(prepared),
+            cv2.COLOR_RGB2BGR
+        )
 
     try:
 
         detections = detect_objects(
-            bgr,
+            prepared,
             confidence=confidence
         )
 
-        objects = []
+        if isinstance(detections, dict):
 
-        for item in detections:
+            objects = detections.get(
+                "objects",
+                detections.get("detections", [])
+            )
 
-            box = item.get("box", [])
+        elif isinstance(detections, list):
 
-            if len(box) != 4:
+            objects = detections
+
+        else:
+
+            objects = []
+
+        normalized_objects = []
+
+        for item in objects:
+
+            if not isinstance(item, dict):
                 continue
 
-            objects.append({
+            label = item.get(
+                "label",
+                item.get("class_name", item.get("name", ""))
+            )
 
-                "label": str(
-                    item.get("object", "unknown")
+            normalized_objects.append({
+                "label": str(label).lower(),
+                "confidence": float(
+                    item.get(
+                        "confidence",
+                        item.get("score", 0.0)
+                    )
                 ),
-
-                "confidence": round(
-                    float(item.get("confidence", 0)),
-                    4
-                ),
-
-                "bounding_box": [
-                    float(value)
-                    for value in box
-                ]
-
+                "box": item.get(
+                    "box",
+                    item.get("bbox")
+                )
             })
 
         return {
-
             "success": True,
-
-            "objects": objects,
-
-            "object_count": len(objects),
-
-            "image_width": prepared.width,
-
-            "image_height": prepared.height
-
+            "objects": normalized_objects,
+            "error": None
         }
 
     except Exception as error:
 
         return {
-
             "success": False,
-
             "objects": [],
-
             "error": str(error)
-
         }
 
 
 # ============================================================
-# PART 3 — VISUAL INFORMATION
+# OBJECT EVIDENCE
 # ============================================================
 
-def describe_visual_content(image):
+def evaluate_object_evidence(
+    analysis: Dict[str, Any],
+    requested_objects: List[str]
+) -> Dict[str, Any]:
+
+    if not isinstance(analysis, dict):
+
+        return {
+            "verified": False,
+            "detected_objects": [],
+            "missing_objects": requested_objects,
+            "reason": "Invalid analysis"
+        }
+
+    if not analysis.get("success"):
+
+        return {
+            "verified": False,
+            "detected_objects": [],
+            "missing_objects": requested_objects,
+            "reason": analysis.get(
+                "error",
+                "Object detection failed"
+            )
+        }
+
+    detected = {
+        item["label"]
+        for item in analysis.get("objects", [])
+        if isinstance(item, dict)
+    }
+
+    missing = [
+        requested
+        for requested in requested_objects
+        if requested.lower() not in detected
+    ]
+
+    return {
+        "verified": len(missing) == 0,
+        "detected_objects": sorted(detected),
+        "missing_objects": missing,
+        "reason": (
+            "Requested object classes detected"
+            if not missing
+            else "Some requested object classes were not detected"
+        )
+    }
+
+
+# ============================================================
+# IMAGE DESCRIPTION DATA
+# ============================================================
+
+def describe_visual_content(image: Any) -> Dict[str, Any]:
 
     prepared = prepare_image(image)
 
@@ -173,572 +384,74 @@ def describe_visual_content(image):
             "description": "Image unavailable"
         }
 
-    width, height = prepared.size
-
-    aspect_ratio = round(
-        width / max(height, 1),
-        3
-    )
-
-    if width > height:
-        orientation = "Landscape"
-
-    elif height > width:
-        orientation = "Portrait"
+    if isinstance(prepared, Image.Image):
+        width, height = prepared.size
 
     else:
-        orientation = "Square"
+        height, width = prepared.shape[:2]
 
     return {
-
         "success": True,
-
-        "width": width,
-
-        "height": height,
-
-        "orientation": orientation,
-
-        "aspect_ratio": aspect_ratio,
-
-        "colour_mode": prepared.mode
-
+        "width": int(width),
+        "height": int(height),
+        "orientation": (
+            "landscape"
+            if width > height
+            else "portrait"
+            if height > width
+            else "square"
+        ),
+        "aspect_ratio": round(
+            width / max(height, 1),
+            3
+        )
     }
 
 
 # ============================================================
-# PART 4 — UNIFIED IMAGE ANALYSIS
+# COMPLETE IMAGE ANALYSIS
 # ============================================================
 
-def analyze_image(image):
+def analyze_image(image: Any) -> Dict[str, Any]:
 
-    object_results = analyze_objects(image)
+    object_data = analyze_objects(image)
 
-    visual_results = describe_visual_content(image)
-
-    if not visual_results.get("success"):
-
-        return {
-
-            "success": False,
-
-            "error": "Image analysis failed"
-
-        }
-
-    if not object_results.get("success"):
-
-        return {
-
-            "success": False,
-
-            "error": object_results.get(
-                "error",
-                "Object analysis failed"
-            )
-
-        }
+    visual_data = describe_visual_content(image)
 
     return {
-
-        "success": True,
-
-        "aura_version": AURA_VERSION,
-
-        "visual_information": visual_results,
-
-        "object_analysis": object_results,
-
-        "analysis_type": "Visual object analysis"
-
+        "success": object_data["success"],
+        "objects": object_data["objects"],
+        "visual": visual_data,
+        "error": object_data.get("error")
     }
 
 
 # ============================================================
-# PART 5 — NATURAL LANGUAGE QUERY UNDERSTANDING
+# FRAME ANALYSIS FOR A QUERY
 # ============================================================
 
-AURA_OBJECT_TERMS = {
+def analyze_frame_for_query(
+    image: Any,
+    query: str
+) -> Dict[str, Any]:
 
-    "person": [
-        "person",
-        "people",
-        "human",
-        "man",
-        "woman"
-    ],
+    request = understand_search_request(query)
 
-    "car": [
-        "car",
-        "vehicle",
-        "automobile"
-    ],
-
-    "bus": ["bus"],
-
-    "truck": [
-        "truck",
-        "lorry"
-    ],
-
-    "bicycle": [
-        "bicycle",
-        "bike",
-        "cycle"
-    ],
-
-    "motorcycle": [
-        "motorcycle",
-        "motorbike"
-    ],
-
-    "dog": ["dog"],
-
-    "cat": ["cat"],
-
-    "chair": ["chair"],
-
-    "laptop": [
-        "laptop",
-        "computer"
-    ],
-
-    "cell phone": [
-        "phone",
-        "mobile",
-        "cell phone"
-    ],
-
-    "handbag": [
-        "handbag",
-        "purse"
-    ],
-
-    "backpack": [
-        "backpack",
-        "rucksack"
-    ],
-
-    "suitcase": [
-        "suitcase",
-        "luggage"
-    ],
-
-    "bottle": ["bottle"],
-
-    "sports ball": [
-        "ball",
-        "sports ball"
-    ],
-
-    "train": ["train"]
-
-}
-
-
-AURA_ACTIVITY_TERMS = [
-
-    "standing",
-    "walking",
-    "running",
-    "sitting",
-    "entering",
-    "leaving",
-    "carrying",
-    "holding",
-    "riding",
-    "opening",
-    "closing"
-
-]
-
-
-AURA_ATTRIBUTE_TERMS = [
-
-    "red",
-    "blue",
-    "green",
-    "black",
-    "white",
-    "yellow",
-    "pink",
-    "brown",
-    "wearing glasses",
-    "wearing a hat",
-    "wearing a backpack"
-
-]
-
-
-AURA_RELATION_TERMS = [
-
-    "near",
-    "next to",
-    "beside",
-    "behind",
-    "in front of",
-    "above",
-    "below",
-    "left of",
-    "right of",
-    "inside"
-
-]
-
-
-# ============================================================
-# PART 6 — TEXT NORMALIZATION
-# ============================================================
-
-def normalize_aura_text(text):
-
-    if not isinstance(text, str):
-        return ""
-
-    text = text.lower().strip()
-
-    text = re.sub(
-        r"[^a-z0-9\s]",
-        " ",
-        text
-    )
-
-    return re.sub(
-        r"\s+",
-        " ",
-        text
-    )
-
-
-# ============================================================
-# PART 7 — QUERY UNDERSTANDING
-# ============================================================
-
-def understand_search_request(query):
-
-    normalized = normalize_aura_text(query)
-
-    if not normalized:
-
-        return {
-
-            "success": False,
-
-            "error": "Please enter a search description"
-
-        }
-
-    requested_objects = []
-
-    for label, synonyms in AURA_OBJECT_TERMS.items():
-
-        for synonym in synonyms:
-
-            pattern = (
-                r"\b"
-                + re.escape(synonym)
-                + r"\b"
-            )
-
-            if re.search(pattern, normalized):
-
-                if label not in requested_objects:
-                    requested_objects.append(label)
-
-                break
-
-    requested_activities = [
-
-        term
-        for term in AURA_ACTIVITY_TERMS
-
-        if re.search(
-            r"\b" + re.escape(term) + r"\b",
-            normalized
-        )
-
-    ]
-
-    requested_attributes = [
-
-        term
-        for term in AURA_ATTRIBUTE_TERMS
-
-        if term in normalized
-
-    ]
-
-    requested_relations = [
-
-        term
-        for term in AURA_RELATION_TERMS
-
-        if term in normalized
-
-    ]
-
-    return {
-
-        "success": True,
-
-        "original_query": query,
-
-        "normalized_query": normalized,
-
-        "requested_objects": requested_objects,
-
-        "requested_activities": requested_activities,
-
-        "requested_attributes": requested_attributes,
-
-        "requested_relations": requested_relations,
-
-        "requires_visual_understanding": bool(
-
-            requested_activities
-            or requested_attributes
-            or requested_relations
-
-        )
-
-    }
-
-
-# ============================================================
-# PART 8 — OBJECT EVIDENCE VERIFICATION
-# ============================================================
-
-def evaluate_object_evidence(
-    image_analysis,
-    search_request
-):
-
-    if not isinstance(image_analysis, dict):
-
-        return {
-            "verified": False,
-            "reason": "Invalid image analysis"
-        }
-
-    if not isinstance(search_request, dict):
-
-        return {
-            "verified": False,
-            "reason": "Invalid search request"
-        }
-
-    if not image_analysis.get("success"):
-
-        return {
-            "verified": False,
-            "reason": "Image analysis unsuccessful"
-        }
-
-    detected_objects = image_analysis.get(
-        "object_analysis", {}
-    ).get("objects", [])
-
-    detected_labels = {
-
-        str(item.get("label", "")).lower()
-
-        for item in detected_objects
-
-    }
-
-    required_objects = search_request.get(
-        "requested_objects",
-        []
-    )
-
-    matched_objects = [
-
-        label
-        for label in required_objects
-
-        if label in detected_labels
-
-    ]
-
-    missing_objects = [
-
-        label
-        for label in required_objects
-
-        if label not in detected_labels
-
-    ]
-
-    objects_verified = (
-        len(missing_objects) == 0
-    )
-
-    return {
-
-        "verified": objects_verified,
-
-        "matched_objects": matched_objects,
-
-        "missing_objects": missing_objects,
-
-        "detected_objects": sorted(
-            detected_labels
-        ),
-
-        "activity_verification": (
-
-            "Requires an action-recognition model"
-
-            if search_request.get(
-                "requested_activities"
-            )
-
-            else "Not requested"
-
-        ),
-
-        "attribute_verification": (
-
-            "Requires visual attribute analysis"
-
-            if search_request.get(
-                "requested_attributes"
-            )
-
-            else "Not requested"
-
-        ),
-
-        "relation_verification": (
-
-            "Requires spatial analysis"
-
-            if search_request.get(
-                "requested_relations"
-            )
-
-            else "Not requested"
-
-        )
-
-    }
-
-
-# ============================================================
-# PART 9 — FRAME-LEVEL QUERY ANALYSIS
-# ============================================================
-
-def analyze_frame_for_query(image, query):
-
-    search_request = understand_search_request(
-        query
-    )
-
-    if not search_request.get("success"):
-
-        return {
-
-            "success": False,
-
-            "error": search_request.get("error")
-
-        }
-
-    image_analysis = analyze_image(image)
-
-    if not image_analysis.get("success"):
-
-        return {
-
-            "success": False,
-
-            "error": "Visual analysis could not be completed"
-
-        }
+    analysis = analyze_image(image)
 
     evidence = evaluate_object_evidence(
-
-        image_analysis,
-
-        search_request
-
+        analysis,
+        request["requested_objects"]
     )
 
     return {
-
-        "success": True,
-
-        "aura_version": AURA_VERSION,
-
-        "query": query,
-
-        "detected_objects": evidence.get(
-            "detected_objects",
-            []
-        ),
-
-        "matched_objects": evidence.get(
-            "matched_objects",
-            []
-        ),
-
-        "missing_objects": evidence.get(
-            "missing_objects",
-            []
-        ),
-
-        "object_verified": evidence.get(
-            "verified",
-            False
-        ),
-
-        "activities": {
-
-            "requested": search_request.get(
-                "requested_activities",
-                []
-            ),
-
-            "status": evidence.get(
-                "activity_verification"
-            )
-
-        },
-
-        "attributes": {
-
-            "requested": search_request.get(
-                "requested_attributes",
-                []
-            ),
-
-            "status": evidence.get(
-                "attribute_verification"
-            )
-
-        },
-
-        "relations": {
-
-            "requested": search_request.get(
-                "requested_relations",
-                []
-            ),
-
-            "status": evidence.get(
-                "relation_verification"
-            )
-
-        },
-
-        "image_information": image_analysis.get(
-            "visual_information",
-            {}
+        "query": request,
+        "analysis": analysis,
+        "object_evidence": evidence,
+        "activities_verified": False,
+        "activity_note": (
+            "Activities require a dedicated action-recognition "
+            "or temporal video model."
         )
-
     }
-
-
-# ============================================================
-# END OF HK AURA AI — UNIFIED VISUAL INTELLIGENCE
-# ============================================================
+    
