@@ -86,41 +86,41 @@ def extract_visual_summary(image, detections):
     }
 
 
-def analyze_visual_content(image, query=None):
-    """
-    Unified visual analysis.
+def analyze_video_frames(frames, query=None):
+    """Analyse extracted video frames safely."""
 
-    Reports model detections and spatial evidence.
-    It does not treat proximity as proof of holding,
-    carrying, identity, emotion or intention.
-    """
+    results = []
 
-    image = prepare_visual_input(image)
+    for index, frame in enumerate(frames):
 
-    if image is None:
-        return {
-            "success": False,
-            "error": "Invalid or unsupported image",
-            "objects": [],
-            "relationships": [],
-            "summary": {}
-        }
+        image = frame
 
-    detections = detect_visual_objects(image)
+        if isinstance(frame, dict):
+            image = frame.get("image")
 
-    relationships = build_visual_relationships(
-        detections
-    )
+            if image is None:
+                image = frame.get("frame")
 
-    summary = extract_visual_summary(
-        image,
-        detections
-    )
+            if image is None:
+                image = frame.get("img")
 
-    search_request = (
-        understand_search_request(query)
-        if query else {}
-    )
+        if image is None:
+            continue
+
+        analysis = analyze_visual_content(
+            image,
+            query=query
+        )
+
+        if analysis["success"]:
+            results.append({
+                "frame_index": index,
+                "analysis": analysis
+            })
+
+    return results
+        
+
 
     return {
         "success": True,
