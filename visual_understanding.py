@@ -2,7 +2,7 @@
 # ============================================================
 # HK HYPERTECH — AURA AI
 # VISUAL UNDERSTANDING ENGINE
-# VERSION 3.0
+# VERSION 4.0
 # ONE VISION. ONE INTELLIGENCE.
 # ============================================================
 
@@ -18,13 +18,13 @@ from relationship_analysis import analyze_relationships
 from aura_intelligence import understand_search_request
 
 
-ENGINE_NAME = "HK AURA AI Visual Understanding Engine"
-ENGINE_VERSION = "3.0"
+ENGINE_NAME = "HK HYPERTECH — AURA Visual Engine"
+ENGINE_VERSION = "4.0"
 
 
 # ============================================================
 # IMAGE PREPARATION
-# Internal image format: OpenCV BGR
+# Internal NumPy format: OpenCV BGR
 # ============================================================
 
 def prepare_visual_input(
@@ -89,6 +89,7 @@ def prepare_visual_input(
                 return None
 
             if array.dtype != np.uint8:
+
                 array = np.clip(
                     array, 0, 255
                 ).astype(np.uint8)
@@ -108,20 +109,33 @@ def prepare_visual_input(
 def detect_visual_objects(
     image: np.ndarray,
     confidence: float = 0.25
-) -> List[Dict[str, Any]]:
+) -> Dict[str, Any]:
 
     if not isinstance(image, np.ndarray):
-        return []
+
+        return {
+            "success": False,
+            "objects": [],
+            "error": "Invalid image array"
+        }
 
     if image.size == 0:
-        return []
+
+        return {
+            "success": False,
+            "objects": [],
+            "error": "Empty image"
+        }
 
     try:
 
         confidence = float(confidence)
 
         if not 0.0 <= confidence <= 1.0:
-            return []
+
+            raise ValueError(
+                "Confidence must be between 0 and 1"
+            )
 
         detections = detect_objects(
             image,
@@ -129,7 +143,10 @@ def detect_visual_objects(
         )
 
         if not isinstance(detections, list):
-            return []
+
+            raise TypeError(
+                "Object detector returned an invalid response"
+            )
 
         validated = []
 
@@ -147,28 +164,67 @@ def detect_visual_objects(
                 continue
 
             try:
+
                 score = float(
                     item.get("confidence", 0.0)
                 )
+
             except (TypeError, ValueError):
+
                 score = 0.0
 
-            box = item.get("box", [])
+            box = item.get("box")
 
-            if not isinstance(box, (list, tuple)):
-                box = []
+            if (
+                not isinstance(box, (list, tuple))
+                or len(box) != 4
+            ):
+                continue
+
+            try:
+
+                box = [
+                    float(value)
+                    for value in box
+                ]
+
+            except (TypeError, ValueError):
+
+                continue
 
             validated.append({
+
                 "object": str(label).strip().lower(),
+
                 "label": str(label).strip().lower(),
+
                 "confidence": score,
-                "box": list(box)
+
+                "box": box
+
             })
 
-        return validated
+        return {
 
-    except Exception:
-        return []
+            "success": True,
+
+            "objects": validated,
+
+            "error": None
+
+        }
+
+    except Exception as error:
+
+        return {
+
+            "success": False,
+
+            "objects": [],
+
+            "error": str(error)
+
+        }
 
 
 # ============================================================
@@ -177,10 +233,15 @@ def detect_visual_objects(
 
 def build_visual_relationships(
     detections: List[Dict[str, Any]]
-) -> List[Dict[str, Any]]:
+) -> Dict[str, Any]:
 
     if not isinstance(detections, list):
-        return []
+
+        return {
+            "success": False,
+            "relationships": [],
+            "error": "Invalid detections"
+        }
 
     try:
 
@@ -188,13 +249,33 @@ def build_visual_relationships(
             detections
         )
 
-        if isinstance(relationships, list):
-            return relationships
+        if not isinstance(relationships, list):
 
-        return []
+            raise TypeError(
+                "Relationship engine returned invalid data"
+            )
 
-    except Exception:
-        return []
+        return {
+
+            "success": True,
+
+            "relationships": relationships,
+
+            "error": None
+
+        }
+
+    except Exception as error:
+
+        return {
+
+            "success": False,
+
+            "relationships": [],
+
+            "error": str(error)
+
+        }
 
 
 # ============================================================
@@ -214,17 +295,6 @@ def extract_visual_summary(
 
     height, width = image.shape[:2]
 
-    labels = sorted({
-        str(
-            item.get(
-                "object",
-                item.get("label", "unknown")
-            )
-        ).lower()
-        for item in detections
-        if isinstance(item, dict)
-    })
-
     counts = {}
 
     for item in detections:
@@ -233,32 +303,37 @@ def extract_visual_summary(
             continue
 
         label = str(
-            item.get(
-                "object",
-                item.get("label", "unknown")
-            )
+            item.get("object", "unknown")
         ).lower()
 
         counts[label] = counts.get(label, 0) + 1
 
-    orientation = (
-        "landscape" if width > height
-        else "portrait" if height > width
-        else "square"
-    )
+    labels = sorted(counts.keys())
 
     return {
+
         "image_width": int(width),
+
         "image_height": int(height),
-        "orientation": orientation,
+
+        "orientation": (
+            "landscape" if width > height
+            else "portrait" if height > width
+            else "square"
+        ),
+
         "detected_objects": labels,
-        "object_count": len(detections),
+
+        "object_count": sum(counts.values()),
+
         "object_counts": counts,
+
         "image_channels": (
             int(image.shape[2])
             if image.ndim == 3
             else 1
         )
+
     }
 
 
@@ -279,10 +354,11 @@ def understand_visual_query(
             str(query).strip()
         )
 
-        if isinstance(result, dict):
-            return result
-
-        return {}
+        return (
+            result
+            if isinstance(result, dict)
+            else {}
+        )
 
     except Exception as error:
 
@@ -306,79 +382,143 @@ def analyze_visual_content(
     if prepared is None:
 
         return {
+
             "success": False,
+
+            "engine": ENGINE_NAME,
+
+            "version": ENGINE_VERSION,
+
             "error": "Invalid or unsupported image",
+
             "objects": [],
+
             "relationships": [],
+
             "summary": {},
+
             "search_request": {},
+
             "limitations": [
                 "The input could not be converted into a supported image."
             ]
-        }
-
-    try:
-
-        detections = detect_visual_objects(
-            prepared,
-            confidence=confidence
-        )
-
-        relationships = build_visual_relationships(
-            detections
-        )
-
-        summary = extract_visual_summary(
-            prepared,
-            detections
-        )
-
-        search_request = understand_visual_query(
-            query
-        )
-
-        return {
-
-            "success": True,
-
-            "engine": ENGINE_NAME,
-
-            "version": ENGINE_VERSION,
-
-            "objects": detections,
-
-            "relationships": relationships,
-
-            "summary": summary,
-
-            "search_request": search_request,
-
-            "limitations": [
-                "Object detection is limited to the classes supported by the installed model.",
-                "Spatial proximity does not establish physical interaction.",
-                "Single-frame analysis cannot reliably establish movement over time.",
-                "Walking, running and crossing require dedicated temporal action verification.",
-                "Clothing colours require a dedicated attribute verification stage.",
-                "Internal emotions, personal identity and gender are not inferred."
-            ]
 
         }
 
-    except Exception as error:
+    detection_result = detect_visual_objects(
+        prepared,
+        confidence=confidence
+    )
+
+    if not detection_result["success"]:
 
         return {
+
             "success": False,
+
             "engine": ENGINE_NAME,
+
             "version": ENGINE_VERSION,
-            "error": str(error),
+
+            "error": detection_result.get("error"),
+
             "objects": [],
+
             "relationships": [],
+
             "summary": {},
-            "search_request": {},
+
+            "search_request": understand_visual_query(
+                query
+            ),
+
             "limitations": [
-                "Visual analysis failed. Check the model and input."
+                "Object detection failed.",
+                "No reliable visual detection result is available."
             ]
+
         }
+
+    detections = detection_result["objects"]
+
+    relationship_result = build_visual_relationships(
+        detections
+    )
+
+    relationships = relationship_result["relationships"]
+
+    summary = extract_visual_summary(
+        prepared,
+        detections
+    )
+
+    search_request = understand_visual_query(
+        query
+    )
+
+    limitations = [
+
+        "Detection is limited to the installed model's supported classes.",
+
+        "Spatial proximity does not prove physical interaction.",
+
+        "A single image cannot establish movement over time.",
+
+        "Walking, running and crossing require temporal action recognition.",
+
+        "Clothing attributes require dedicated visual attribute verification.",
+
+        "Object detection does not establish personal identity."
+
+    ]
+
+    if not relationship_result["success"]:
+
+        limitations.append(
+            "Relationship analysis failed; object detections remain available."
+        )
+
+    return {
+
+        "success": True,
+
+        "engine": ENGINE_NAME,
+
+        "version": ENGINE_VERSION,
+
+        "objects": detections,
+
+        "relationships": relationships,
+
+        "relationship_analysis_success": (
+            relationship_result["success"]
+        ),
+
+        "summary": summary,
+
+        "search_request": search_request,
+
+        "limitations": limitations,
+
+        "diagnostics": {
+
+            "object_detection": "success",
+
+            "relationship_analysis": (
+                "success"
+                if relationship_result["success"]
+                else "failed"
+            ),
+
+            "query_understanding": (
+                "success"
+                if not search_request.get("error")
+                else "failed"
+            )
+
+        }
+
+    }
 
 
 # ============================================================
@@ -413,12 +553,17 @@ def analyze_video_frames(
                 ):
 
                     if frame.get(key) is not None:
+
                         image = frame[key]
+
                         break
 
                 video_name = frame.get(
                     "video",
-                    frame.get("video_name", "Unknown video")
+                    frame.get(
+                        "video_name",
+                        "Unknown video"
+                    )
                 )
 
                 timestamp = frame.get(
@@ -429,7 +574,9 @@ def analyze_video_frames(
             else:
 
                 image = frame
+
                 video_name = "Unknown video"
+
                 timestamp = 0
 
             if image is None:
@@ -441,9 +588,6 @@ def analyze_video_frames(
                 confidence=confidence
             )
 
-            if not analysis.get("success"):
-                continue
-
             results.append({
 
                 "frame_index": index,
@@ -452,12 +596,29 @@ def analyze_video_frames(
 
                 "timestamp": timestamp,
 
+                "success": analysis.get("success", False),
+
                 "analysis": analysis
 
             })
 
-        except Exception:
-            continue
+        except Exception as error:
+
+            results.append({
+
+                "frame_index": index,
+
+                "video": "Unknown video",
+
+                "timestamp": 0,
+
+                "success": False,
+
+                "error": str(error),
+
+                "analysis": {}
+
+            })
 
     return results
 
@@ -494,4 +655,4 @@ def visual_engine_status() -> Dict[str, Any]:
         )
 
             }
-    
+                    
