@@ -1,46 +1,153 @@
 
 # ============================================================
-# HK AURA AI — UNIFIED SEARCH ENGINE
-# CONNECTED VISUAL INTELLIGENCE
+# HK AURA AI — UNIFIED VISUAL SEARCH ENGINE
+# VERSION 3.0
 # ============================================================
 
-from semantic_search import search_video_frames
-from result_filter import filter_candidates
+from typing import Any, Dict, List
 
+from semantic_search import search_video_frames
 from aura_intelligence import (
     understand_search_request,
     analyze_image,
     evaluate_object_evidence
 )
+from pose_verification import PoseVerifier
 
 
 # ============================================================
-# CONFIGURATION
+# INITIALIZATION
 # ============================================================
-
-AURA_SEARCH_VERSION = "2.1"
-
-DEFAULT_MAXIMUM_RESULTS = 10
-DEFAULT_MINIMUM_SIMILARITY = 0.20
 
 _pose_verifier = None
 
-
-# ============================================================
-# LAZY POSTURE VERIFIER
-# ============================================================
 
 def get_pose_verifier():
 
     global _pose_verifier
 
     if _pose_verifier is None:
-
-        from pose_verification import PoseVerifier
-
         _pose_verifier = PoseVerifier()
 
     return _pose_verifier
+
+
+# ============================================================
+# QUERY UNDERSTANDING
+# ============================================================
+
+def prepare_search_request(query: str):
+
+    request = understand_search_request(query)
+
+    if not isinstance(request, dict):
+        request = {}
+
+    objects = request.get("requested_objects", [])
+    activities = request.get("requested_activities", [])
+
+    return {
+        "objects": objects if isinstance(objects, list) else [],
+        "activities": activities if isinstance(activities, list) else [],
+        "standing": "standing" in query.lower()
+    }
+
+
+# ============================================================
+# OBJECT VERIFICATION
+# ============================================================
+
+def verify_objects(image, requested_objects):
+
+    if not requested_objects:
+        return {
+            "verified": True,
+            "detected": [],
+            "missing": [],
+            "reason": "No specific object verification requested"
+        }
+
+    analysis = analyze_image(image)
+
+    evidence = evaluate_object_evidence(
+        analysis,
+        requested_objects
+    )
+
+    if not isinstance(evidence, dict):
+        return {
+            "verified": False,
+            "detected": [],
+            "missing": requested_objects,
+            "reason": "Object evidence unavailable"
+        }
+
+    detected = evidence.get(
+        "detected_objects",
+        evidence.get("detected", [])
+    )
+
+    if not isinstance(detected, list):
+        detected = []
+
+    detected = [
+        str(item).lower()
+        for item in detected
+    ]
+
+    missing = [
+        item for item in requested_objects
+        if str(item).lower() not in detected
+    ]
+
+    return {
+        "verified": len(missing) == 0,
+        "detected": detected,
+        "missing": missing,
+        "reason": evidence.get(
+            "reason",
+            "Object verification completed"
+        )
+    }
+
+
+# ============================================================
+# POSTURE VERIFICATION
+# ============================================================
+
+def verify_posture(image, standing_requested):
+
+    if not standing_requested:
+        return {
+            "verified": False,
+            "checked": False,
+            "reason": "Standing posture not requested"
+        }
+
+    try:
+
+        verifier = get_pose_verifier()
+
+        result = verifier.verify_standing(image)
+
+        return {
+            "verified": bool(
+                result.get("verified", False)
+            ),
+            "checked": True,
+            "reason": result.get(
+                "reason",
+                "Posture verification completed"
+            )
+        }
+
+    except Exception as error:
+
+        return {
+            "verified": False,
+            "checked": True,
+            "reason": f"Posture verification unavailable: {error}"
+        }
 
 
 # ============================================================
@@ -48,238 +155,111 @@ def get_pose_verifier():
 # ============================================================
 
 def unified_visual_search(
-    query,
-    frames,
-    maximum_results=DEFAULT_MAXIMUM_RESULTS,
-    minimum_similarity=DEFAULT_MINIMUM_SIMILARITY,
+    query: str,
+    frames: List[Any],
+    maximum_results: int = 10,
+    minimum_similarity: float = 0.20,
     required_objects=None,
-    require_standing=False
-):
+    require_standing=None
+) -> List[Dict[str, Any]]:
 
-    # --------------------------------------------------------
-    # STEP 1: INPUT VALIDATION
-    # --------------------------------------------------------
+    query = str(query).strip()
 
-    if not isinstance(query, str) or not query.strip():
-
-        raise ValueError(
-            "Search description cannot be empty."
-        )
-
-    if not isinstance(frames, list) or not frames:
-
+    if not query or not frames:
         return []
 
-    if maximum_results <= 0:
+    request = prepare_search_request(query)
 
-        return []
+    # Combine automatically identified objects and
+    # objects explicitly requested by the caller.
+    objects = list(request["objects"])
 
-    query = query.strip()
+    if required_objects:
 
-    # --------------------------------------------------------
-    # STEP 2: UNDERSTAND USER QUERY
-    # --------------------------------------------------------
+        for item in required_objects:
 
-    search_request = understand_search_request(query)
+            item = str(item).lower().strip()
 
-    if not search_request.get("success"):
+            if item and item not in objects:
+                objects.append(item)
 
-        return []
+    standing_requested = request["standing"]
 
-    requested_objects = (
-        search_request.get("requested_objects", [])
-    )
+    if require_standing is not None:
+        standing_requested = bool(require_standing)
 
-    required_objects = list(dict.fromkeys(
-        list(required_objects or []) + requested_objects
-    ))
-
-    # --------------------------------------------------------
-    # STEP 3: SEMANTIC FRAME RETRIEVAL
-    # --------------------------------------------------------
-
+    # Step 1: Semantic candidate retrieval.
     candidates = search_video_frames(
-        query,
-        frames,
-        top_k=len(frames)
+        query=query,
+        frames=frames,
+        top_k=len(frames),
+        minimum_similarity=minimum_similarity
     )
 
-    if not candidates:
+    final_results = []
 
-        return []
-
-    verified_candidates = []
-
-    # --------------------------------------------------------
-    # STEP 4: VISUAL INTELLIGENCE
-    # --------------------------------------------------------
-
+    # Step 2: Verify each candidate.
     for candidate in candidates:
 
         image = candidate.get("image")
 
         if image is None:
-
             continue
 
-        try:
+        # Step 3: Object verification.
+        object_result = verify_objects(
+            image,
+            objects
+        )
 
-            # AURA IMAGE ANALYSIS
+        # Step 4: Posture verification.
+        posture_result = verify_posture(
+            image,
+            standing_requested
+        )
 
-            image_analysis = analyze_image(image)
-
-            if not image_analysis.get("success"):
-
-                continue
-
-            # OBJECT EVIDENCE
-
-            object_evidence = evaluate_object_evidence(
-                image_analysis,
-                search_request
-            )
-
-            detected_objects = (
-                image_analysis
-                .get("object_analysis", {})
-                .get("objects", [])
-            )
-
-            # BUILD SCENE INFORMATION
-
-            scene_objects = []
-
-            for item in detected_objects:
-
-                scene_objects.append({
-
-                    "label": item.get(
-                        "label",
-                        "unknown"
-                    ),
-
-                    "confidence": item.get(
-                        "confidence",
-                        0
-                    ),
-
-                    "box": item.get(
-                        "bounding_box",
-                        []
-                    )
-
-                })
-
-            candidate["scene"] = {
-
-                "success": True,
-
-                "objects": scene_objects,
-
-                "object_count": len(scene_objects)
-
-            }
-
-            candidate["object_evidence"] = object_evidence
-
-            candidate["query_understanding"] = search_request
-
-            candidate["aura_version"] = AURA_SEARCH_VERSION
-
-            # ------------------------------------------------
-            # STEP 5: STRICT OBJECT VERIFICATION
-            # ------------------------------------------------
-
-            if required_objects:
-
-                if not object_evidence.get("verified"):
-
-                    continue
-
-            # ------------------------------------------------
-            # STEP 6: OPTIONAL POSTURE VERIFICATION
-            # ------------------------------------------------
-
-            if require_standing:
-
-                posture = get_pose_verifier().verify_standing(
-                    image
-                )
-
-                candidate["posture"] = posture
-
-                if not posture.get("verified"):
-
-                    continue
-
-            else:
-
-                candidate["posture"] = {
-
-                    "verified": False,
-
-                    "reason": "Posture verification not requested"
-
-                }
-
-            # ------------------------------------------------
-            # STEP 7: UNVERIFIED QUERY REQUIREMENTS
-            # ------------------------------------------------
-
-            candidate["unverified_query_parts"] = {
-
-                "activities": search_request.get(
-                    "requested_activities",
-                    []
-                ),
-
-                "attributes": search_request.get(
-                    "requested_attributes",
-                    []
-                ),
-
-                "relations": search_request.get(
-                    "requested_relations",
-                    []
-                )
-
-            }
-
-            candidate["verification_status"] = (
-                "Required object checks passed"
-                if required_objects
-                else "Visual analysis completed"
-            )
-
-            verified_candidates.append(candidate)
-
-        except Exception as error:
-
-            # Keep failed candidates out of verified results.
-
+        # Reject candidates that fail requested checks.
+        if objects and not object_result["verified"]:
             continue
 
-    # --------------------------------------------------------
-    # STEP 8: FINAL RESULT FILTERING
-    # --------------------------------------------------------
+        if standing_requested and not posture_result["verified"]:
+            continue
 
-    results = filter_candidates(
+        result = dict(candidate)
 
-        candidates=verified_candidates,
+        result["object_verification"] = object_result
 
-        minimum_similarity=minimum_similarity,
+        result["posture"] = posture_result
 
-        require_standing=require_standing,
+        result["object_verified"] = (
+            object_result["verified"]
+            if objects else False
+        )
 
-        required_objects=required_objects,
+        result["posture_verified"] = (
+            posture_result["verified"]
+            if standing_requested else False
+        )
 
-        maximum_results=maximum_results
+        result["verification_status"] = (
+            "Object and posture checks passed"
+            if objects and standing_requested
+            else "Object checks passed"
+            if objects
+            else "Posture check passed"
+            if standing_requested
+            else "Semantic candidate — not independently verified"
+        )
 
+        final_results.append(result)
+
+    # Step 5: Sort by semantic similarity.
+    final_results.sort(
+        key=lambda item: float(
+            item.get("similarity", 0)
+        ),
+        reverse=True
     )
 
-    # --------------------------------------------------------
-    # STEP 9: RETURN RESULTS
-    # --------------------------------------------------------
-
-    return results
-            
+    return final_results[:max(1, int(maximum_results))]
+    
