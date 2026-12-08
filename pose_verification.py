@@ -2,7 +2,7 @@
 # ============================================================
 # HK HYPERTECH — AURA AI
 # ADVANCED HUMAN POSE ANALYSIS ENGINE
-# VERSION 5.0
+# VERSION 6.0
 # ============================================================
 
 from __future__ import annotations
@@ -17,18 +17,12 @@ import mediapipe as mp
 from PIL import Image
 
 
-# ============================================================
-# CONFIGURATION
-# ============================================================
-
 ENGINE_NAME = "AURA Human Pose Analysis"
-ENGINE_VERSION = "5.0"
+ENGINE_VERSION = "6.0"
 
 MODEL_COMPLEXITY = 1
-
 MIN_DETECTION_CONFIDENCE = 0.60
 MIN_TRACKING_CONFIDENCE = 0.60
-
 MIN_LANDMARK_VISIBILITY = 0.55
 
 STANDING_KNEE_ANGLE = 150.0
@@ -41,85 +35,47 @@ LOGGER = logging.getLogger("AURA.PoseVerification")
 # IMAGE PREPARATION
 # ============================================================
 
-def prepare_pose_image(
-    image: Any
-) -> Optional[np.ndarray]:
-    """
-    Convert supported images into contiguous BGR arrays.
-
-    Supported:
-        - OpenCV BGR NumPy arrays
-        - Grayscale NumPy arrays
-        - BGRA NumPy arrays
-        - PIL images
-    """
+def prepare_pose_image(image: Any) -> Optional[np.ndarray]:
+    """Convert supported images into contiguous BGR uint8 arrays."""
 
     if image is None:
         return None
 
     try:
-
         if isinstance(image, Image.Image):
+            image = np.asarray(image.convert("RGB"))
+            image = cv2.cvtColor(image, cv2.COLOR_RGB2BGR)
 
-            image = np.asarray(
-                image.convert("RGB")
-            )
-
-            # PIL RGB -> OpenCV BGR.
-            image = cv2.cvtColor(
-                image,
-                cv2.COLOR_RGB2BGR
-            )
-
-        if not isinstance(image, np.ndarray):
-            return None
-
-        if image.size == 0:
+        if not isinstance(image, np.ndarray) or image.size == 0:
             return None
 
         if image.ndim == 2:
-
-            image = cv2.cvtColor(
-                image,
-                cv2.COLOR_GRAY2BGR
-            )
+            image = cv2.cvtColor(image, cv2.COLOR_GRAY2BGR)
 
         elif image.ndim == 3:
-
             if image.shape[2] == 1:
-
                 image = cv2.cvtColor(
                     image[:, :, 0],
                     cv2.COLOR_GRAY2BGR
                 )
-
             elif image.shape[2] == 4:
-
                 image = cv2.cvtColor(
                     image,
                     cv2.COLOR_BGRA2BGR
                 )
-
             elif image.shape[2] != 3:
-
                 return None
-
         else:
-
             return None
 
         if image.dtype != np.uint8:
-
             if np.issubdtype(image.dtype, np.floating):
+                finite = image[np.isfinite(image)]
 
-                finite_values = image[
-                    np.isfinite(image)
-                ]
-
-                if finite_values.size == 0:
+                if finite.size == 0:
                     return None
 
-                if finite_values.max() <= 1.0:
+                if finite.min() >= 0 and finite.max() <= 1:
                     image = image * 255.0
 
             image = np.nan_to_num(
@@ -129,58 +85,29 @@ def prepare_pose_image(
                 neginf=0.0
             )
 
-            image = np.clip(
-                image,
-                0,
-                255
-            ).astype(np.uint8)
+            image = np.clip(image, 0, 255).astype(np.uint8)
 
-        if image.shape[0] <= 0 or image.shape[1] <= 0:
+        if image.shape[0] == 0 or image.shape[1] == 0:
             return None
 
         return np.ascontiguousarray(image)
 
-    except Exception as error:
-
-        LOGGER.warning(
-            "Pose image preparation failed: %s",
-            error
-        )
-
+    except Exception:
+        LOGGER.exception("Image preparation failed.")
         return None
 
 
 # ============================================================
-# GEOMETRY ENGINE
+# GEOMETRY
 # ============================================================
 
-def calculate_angle(
-    first: Any,
-    middle: Any,
-    last: Any
-) -> Optional[float]:
-    """
-    Calculate the angle at the middle landmark.
-
-    Returns an angle between 0 and 180 degrees.
-    """
+def calculate_angle(first: Any, middle: Any, last: Any) -> Optional[float]:
+    """Calculate the angle at the middle landmark."""
 
     try:
-
-        a = np.array(
-            [first.x, first.y],
-            dtype=np.float64
-        )
-
-        b = np.array(
-            [middle.x, middle.y],
-            dtype=np.float64
-        )
-
-        c = np.array(
-            [last.x, last.y],
-            dtype=np.float64
-        )
+        a = np.array([first.x, first.y], dtype=np.float64)
+        b = np.array([middle.x, middle.y], dtype=np.float64)
+        c = np.array([last.x, last.y], dtype=np.float64)
 
         vector_1 = a - b
         vector_2 = c - b
@@ -191,76 +118,47 @@ def calculate_angle(
         if norm_1 < 1e-8 or norm_2 < 1e-8:
             return None
 
-        cosine = np.dot(
-            vector_1,
-            vector_2
-        ) / (norm_1 * norm_2)
+        cosine = np.dot(vector_1, vector_2) / (norm_1 * norm_2)
+        cosine = np.clip(cosine, -1.0, 1.0)
 
-        cosine = np.clip(
-            cosine,
-            -1.0,
-            1.0
-        )
+        angle = float(np.degrees(np.arccos(cosine)))
 
-        angle = np.degrees(
-            np.arccos(cosine)
-        )
-
-        if not np.isfinite(angle):
-            return None
-
-        return float(angle)
+        return angle if np.isfinite(angle) else None
 
     except Exception:
         return None
 
 
-def calculate_visibility(
-    landmarks: list
-) -> float:
-    """Calculate minimum landmark visibility."""
+def calculate_visibility(landmarks: list) -> float:
+    """Return minimum visibility of supplied landmarks."""
 
     if not landmarks:
         return 0.0
 
     try:
-
         values = [
             float(point.visibility)
             for point in landmarks
         ]
 
-        if not all(
-            np.isfinite(value)
-            for value in values
-        ):
+        if not all(np.isfinite(value) for value in values):
             return 0.0
 
-        return float(
-            min(values)
-        )
+        return float(np.clip(min(values), 0.0, 1.0))
 
     except Exception:
         return 0.0
 
 
 # ============================================================
-# HUMAN POSE VERIFIER
+# POSE VERIFIER
 # ============================================================
 
 class PoseVerifier:
     """
-    AURA human pose analysis.
+    Single-frame human posture analysis.
 
-    Provides:
-        - Pose landmark detection
-        - Landmark visibility analysis
-        - Knee-angle estimation
-        - Torso orientation estimation
-        - Standing-like posture assessment
-
-    This is a single-frame posture analyzer.
-    It is not a temporal action-recognition model.
+    Does not identify people or classify temporal actions.
     """
 
     def __init__(
@@ -270,276 +168,136 @@ class PoseVerifier:
         min_tracking_confidence: float = MIN_TRACKING_CONFIDENCE
     ):
 
+        model_complexity = int(model_complexity)
+        min_detection_confidence = float(min_detection_confidence)
+        min_tracking_confidence = float(min_tracking_confidence)
+
+        if model_complexity not in (0, 1, 2):
+            raise ValueError("Model complexity must be 0, 1 or 2.")
+
+        if not (
+            0.0 <= min_detection_confidence <= 1.0
+            and 0.0 <= min_tracking_confidence <= 1.0
+        ):
+            raise ValueError("Confidence values must be between 0 and 1.")
+
         self.mp_pose = mp.solutions.pose
-
         self.pose = None
-
         self.closed = False
 
         try:
-
-            model_complexity = int(
-                model_complexity
-            )
-
-            if model_complexity not in (0, 1, 2):
-                raise ValueError(
-                    "Model complexity must be 0, 1 or 2."
-                )
-
-            min_detection_confidence = float(
-                min_detection_confidence
-            )
-
-            min_tracking_confidence = float(
-                min_tracking_confidence
-            )
-
-            if not (
-                0.0 <= min_detection_confidence <= 1.0
-                and 0.0 <= min_tracking_confidence <= 1.0
-            ):
-                raise ValueError(
-                    "Confidence thresholds must be between 0 and 1."
-                )
-
             self.pose = self.mp_pose.Pose(
-
                 static_image_mode=True,
-
                 model_complexity=model_complexity,
-
                 enable_segmentation=False,
-
                 min_detection_confidence=min_detection_confidence,
-
                 min_tracking_confidence=min_tracking_confidence
-
             )
 
-        except Exception as error:
-
-            LOGGER.error(
-                "Pose model initialization failed: %s",
-                error
-            )
-
+        except Exception:
+            LOGGER.exception("Pose model initialization failed.")
+            self.closed = True
             raise
 
-    # ========================================================
-    # IMAGE VALIDATION
-    # ========================================================
-
-    def prepare_image(
-        self,
-        image: Any
-    ) -> Optional[np.ndarray]:
-
+    def prepare_image(self, image: Any) -> Optional[np.ndarray]:
         return prepare_pose_image(image)
 
-    # ========================================================
-    # FAILURE RESPONSE
-    # ========================================================
-
-    def failure(
-        self,
-        reason: str,
-        **extra
-    ) -> Dict[str, Any]:
-
+    @staticmethod
+    def failure(reason: str, **extra) -> Dict[str, Any]:
         return {
-
-            "verified": False,
-
             "success": False,
-
+            "verified": False,
+            "posture": "unknown",
             "reason": reason,
-
             "engine": ENGINE_NAME,
-
             "version": ENGINE_VERSION,
-
             **extra
-
         }
 
-    # ========================================================
-    # POSE ANALYSIS
-    # ========================================================
+    # --------------------------------------------------------
+    # MAIN ANALYSIS
+    # --------------------------------------------------------
 
-    def analyze_pose(
-        self,
-        image: Any
-    ) -> Dict[str, Any]:
-        """
-        Detect human pose landmarks and calculate
-        geometric posture measurements.
-        """
+    def analyze_pose(self, image: Any) -> Dict[str, Any]:
 
         if self.closed or self.pose is None:
-
-            return self.failure(
-                "Pose verifier is closed or unavailable."
-            )
+            return self.failure("Pose verifier is closed or unavailable.")
 
         image = self.prepare_image(image)
 
         if image is None:
-
-            return self.failure(
-                "Invalid or unsupported image."
-            )
+            return self.failure("Invalid or unsupported image.")
 
         try:
-
-            rgb = cv2.cvtColor(
-                image,
-                cv2.COLOR_BGR2RGB
-            )
-
+            rgb = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
             rgb.flags.writeable = False
 
             result = self.pose.process(rgb)
 
             if not result.pose_landmarks:
-
-                return self.failure(
-                    "Human pose landmarks were not detected."
-                )
+                return self.failure("Human pose landmarks were not detected.")
 
             landmarks = result.pose_landmarks.landmark
-
             pose = self.mp_pose.PoseLandmark
 
-            # ------------------------------------------------
-            # LANDMARK REFERENCES
-            # ------------------------------------------------
+            def landmark(name: str):
+                return landmarks[getattr(pose, name).value]
 
             points = {
-
-                "left_shoulder": landmarks[
-                    pose.LEFT_SHOULDER.value
-                ],
-
-                "right_shoulder": landmarks[
-                    pose.RIGHT_SHOULDER.value
-                ],
-
-                "left_hip": landmarks[
-                    pose.LEFT_HIP.value
-                ],
-
-                "right_hip": landmarks[
-                    pose.RIGHT_HIP.value
-                ],
-
-                "left_knee": landmarks[
-                    pose.LEFT_KNEE.value
-                ],
-
-                "right_knee": landmarks[
-                    pose.RIGHT_KNEE.value
-                ],
-
-                "left_ankle": landmarks[
-                    pose.LEFT_ANKLE.value
-                ],
-
-                "right_ankle": landmarks[
-                    pose.RIGHT_ANKLE.value
-                ]
-
+                "left_shoulder": landmark("LEFT_SHOULDER"),
+                "right_shoulder": landmark("RIGHT_SHOULDER"),
+                "left_hip": landmark("LEFT_HIP"),
+                "right_hip": landmark("RIGHT_HIP"),
+                "left_knee": landmark("LEFT_KNEE"),
+                "right_knee": landmark("RIGHT_KNEE"),
+                "left_ankle": landmark("LEFT_ANKLE"),
+                "right_ankle": landmark("RIGHT_ANKLE")
             }
 
-            # ------------------------------------------------
-            # LEG VISIBILITY
-            # ------------------------------------------------
-
             left_leg = [
-
                 points["left_hip"],
                 points["left_knee"],
                 points["left_ankle"]
-
             ]
 
             right_leg = [
-
                 points["right_hip"],
                 points["right_knee"],
                 points["right_ankle"]
-
             ]
 
-            left_visibility = calculate_visibility(
-                left_leg
-            )
+            left_visibility = calculate_visibility(left_leg)
+            right_visibility = calculate_visibility(right_leg)
 
-            right_visibility = calculate_visibility(
-                right_leg
-            )
-
-            valid_left = (
-                left_visibility >= MIN_LANDMARK_VISIBILITY
-            )
-
-            valid_right = (
-                right_visibility >= MIN_LANDMARK_VISIBILITY
-            )
+            valid_left = left_visibility >= MIN_LANDMARK_VISIBILITY
+            valid_right = right_visibility >= MIN_LANDMARK_VISIBILITY
 
             if not valid_left and not valid_right:
-
                 return self.failure(
                     "Leg landmarks are not sufficiently visible.",
                     left_visibility=round(left_visibility, 3),
                     right_visibility=round(right_visibility, 3)
                 )
 
-            # ------------------------------------------------
-            # KNEE ANGLES
-            # ------------------------------------------------
+            left_angle = (
+                calculate_angle(*left_leg)
+                if valid_left else None
+            )
 
-            left_knee_angle = None
-            right_knee_angle = None
-
-            if valid_left:
-
-                left_knee_angle = calculate_angle(
-                    points["left_hip"],
-                    points["left_knee"],
-                    points["left_ankle"]
-                )
-
-            if valid_right:
-
-                right_knee_angle = calculate_angle(
-                    points["right_hip"],
-                    points["right_knee"],
-                    points["right_ankle"]
-                )
+            right_angle = (
+                calculate_angle(*right_leg)
+                if valid_right else None
+            )
 
             knee_angles = [
-                angle
-                for angle in (
-                    left_knee_angle,
-                    right_knee_angle
-                )
-                if angle is not None
+                value for value in (left_angle, right_angle)
+                if value is not None
             ]
 
             if not knee_angles:
+                return self.failure("Unable to calculate knee angles.")
 
-                return self.failure(
-                    "Unable to calculate reliable knee angles."
-                )
-
-            average_knee_angle = float(
-                np.mean(knee_angles)
-            )
-
-            # ------------------------------------------------
-            # TORSO ORIENTATION
-            # ------------------------------------------------
+            average_knee_angle = float(np.mean(knee_angles))
 
             shoulder_visibility = calculate_visibility([
                 points["left_shoulder"],
@@ -557,7 +315,6 @@ class PoseVerifier:
                 shoulder_visibility >= MIN_LANDMARK_VISIBILITY
                 and hip_visibility >= MIN_LANDMARK_VISIBILITY
             ):
-
                 shoulder_x = (
                     points["left_shoulder"].x
                     + points["right_shoulder"].x
@@ -582,17 +339,27 @@ class PoseVerifier:
                 dy = shoulder_y - hip_y
 
                 torso_angle = float(
-                    np.degrees(
-                        np.arctan2(
-                            abs(dx),
-                            abs(dy)
-                        )
-                    )
+                    np.degrees(np.arctan2(abs(dx), abs(dy)))
                 )
 
-            # ------------------------------------------------
-            # OVERALL VISIBILITY
-            # ------------------------------------------------
+            # Require torso landmarks as well as leg landmarks.
+            if torso_angle is None:
+                return self.failure(
+                    "Torso landmarks are not sufficiently visible.",
+                    left_visibility=round(left_visibility, 3),
+                    right_visibility=round(right_visibility, 3)
+                )
+
+            knee_extended = average_knee_angle >= STANDING_KNEE_ANGLE
+            torso_upright = torso_angle <= MAX_TORSO_DEVIATION
+
+            standing_like = knee_extended and torso_upright
+
+            reason = (
+                "Standing-like posture supported by landmark geometry."
+                if standing_like
+                else "Standing-like posture was not established."
+            )
 
             visible_scores = [
                 left_visibility if valid_left else None,
@@ -602,175 +369,59 @@ class PoseVerifier:
             ]
 
             visible_scores = [
-                value
-                for value in visible_scores
-                if value is not None
+                value for value in visible_scores if value is not None
             ]
 
-            overall_visibility = (
-                float(np.mean(visible_scores))
-                if visible_scores
-                else 0.0
-            )
-
-            # ------------------------------------------------
-            # POSTURE ASSESSMENT
-            # ------------------------------------------------
-
-            knee_extended = (
-                average_knee_angle >= STANDING_KNEE_ANGLE
-            )
-
-            torso_upright = (
-                torso_angle is not None
-                and torso_angle <= MAX_TORSO_DEVIATION
-            )
-
-            standing_like = (
-                knee_extended
-                and torso_upright
-            )
-
-            if torso_angle is None:
-
-                reason = (
-                    "Leg posture analysed, but torso orientation "
-                    "could not be verified."
-                )
-
-            elif standing_like:
-
-                reason = (
-                    "Standing-like posture supported by "
-                    "visible landmark geometry."
-                )
-
-            else:
-
-                reason = (
-                    "Standing-like posture was not established."
-                )
-
-            # ------------------------------------------------
-            # STRUCTURED RESULT
-            # ------------------------------------------------
+            overall_visibility = float(np.mean(visible_scores))
 
             return {
-
                 "success": True,
-
                 "verified": bool(standing_like),
-
                 "reason": reason,
-
                 "engine": ENGINE_NAME,
-
                 "version": ENGINE_VERSION,
-
                 "posture": (
-                    "standing_like"
-                    if standing_like
-                    else "not_confirmed"
+                    "standing_like" if standing_like else "not_confirmed"
                 ),
-
-                "visibility": round(
-                    overall_visibility,
-                    3
-                ),
-
-                "left_visibility": round(
-                    left_visibility,
-                    3
-                ),
-
-                "right_visibility": round(
-                    right_visibility,
-                    3
-                ),
-
+                "visibility": round(overall_visibility, 3),
+                "left_visibility": round(left_visibility, 3),
+                "right_visibility": round(right_visibility, 3),
                 "left_knee_angle": (
-                    round(left_knee_angle, 2)
-                    if left_knee_angle is not None
-                    else None
+                    round(left_angle, 2) if left_angle is not None else None
                 ),
-
                 "right_knee_angle": (
-                    round(right_knee_angle, 2)
-                    if right_knee_angle is not None
-                    else None
+                    round(right_angle, 2) if right_angle is not None else None
                 ),
-
-                "average_knee_angle": round(
-                    average_knee_angle,
-                    2
-                ),
-
-                "torso_angle": (
-                    round(torso_angle, 2)
-                    if torso_angle is not None
-                    else None
-                ),
-
+                "average_knee_angle": round(average_knee_angle, 2),
+                "torso_angle": round(torso_angle, 2),
                 "checks": {
-
-                    "knee_extension": bool(
-                        knee_extended
-                    ),
-
-                    "torso_upright": bool(
-                        torso_upright
-                    ),
-
-                    "left_leg_visible": bool(
-                        valid_left
-                    ),
-
-                    "right_leg_visible": bool(
-                        valid_right
-                    )
-
+                    "knee_extension": bool(knee_extended),
+                    "torso_upright": bool(torso_upright),
+                    "left_leg_visible": bool(valid_left),
+                    "right_leg_visible": bool(valid_right)
                 },
-
                 "limitations": [
-                    "Single-frame posture estimation",
-                    "Not a temporal action classifier",
-                    "Occlusion and camera angle may affect accuracy",
-                    "Standing-like posture is not proof of a person's activity"
+                    "Single-frame posture estimation only",
+                    "Not a temporal action-recognition model",
+                    "Camera angle and occlusion may affect accuracy",
+                    "Standing-like geometry is not proof of activity"
                 ]
-
             }
 
         except Exception as error:
+            LOGGER.exception("Pose analysis failed.")
+            return self.failure(f"Pose analysis error: {error}")
 
-            LOGGER.exception(
-                "Pose analysis failed."
-            )
+    # --------------------------------------------------------
+    # BACKWARD COMPATIBILITY
+    # --------------------------------------------------------
 
-            return self.failure(
-                f"Pose analysis error: {error}"
-            )
-
-    # ========================================================
-    # STANDING VERIFICATION
-    # ========================================================
-
-    def verify_standing(
-        self,
-        image: Any
-    ) -> Dict[str, Any]:
-        """
-        Backward-compatible standing verification.
-
-        Existing search_engine.py callers can continue using:
-
-            verifier.verify_standing(image)
-        """
-
+    def verify_standing(self, image: Any) -> Dict[str, Any]:
         return self.analyze_pose(image)
 
-    # ========================================================
-    # RESOURCE CLEANUP
-    # ========================================================
+    # --------------------------------------------------------
+    # CLEANUP
+    # --------------------------------------------------------
 
     def close(self):
 
@@ -778,21 +429,24 @@ class PoseVerifier:
             return
 
         try:
-
             if self.pose is not None:
                 self.pose.close()
 
-        except Exception as error:
-
-            LOGGER.warning(
-                "Pose cleanup failed: %s",
-                error
-            )
+        except Exception:
+            LOGGER.exception("Pose cleanup failed.")
 
         finally:
-
             self.pose = None
             self.closed = True
+
+    def __enter__(self):
+        if self.closed:
+            raise RuntimeError("Pose verifier is closed.")
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        self.close()
+        return False
 
 
 # ============================================================
@@ -802,25 +456,15 @@ class PoseVerifier:
 def pose_engine_status() -> Dict[str, Any]:
 
     return {
-
         "success": True,
-
         "engine": ENGINE_NAME,
-
         "version": ENGINE_VERSION,
-
         "model": "MediaPipe Pose",
-
         "model_complexity": MODEL_COMPLEXITY,
-
         "static_image_mode": True,
-
         "minimum_landmark_visibility": MIN_LANDMARK_VISIBILITY,
-
         "standing_knee_angle": STANDING_KNEE_ANGLE,
-
         "maximum_torso_deviation": MAX_TORSO_DEVIATION,
-
         "capabilities": [
             "Human pose landmark detection",
             "Landmark visibility analysis",
@@ -828,19 +472,15 @@ def pose_engine_status() -> Dict[str, Any]:
             "Torso orientation estimation",
             "Standing-like posture assessment"
         ],
-
         "limitations": [
             "No temporal walking recognition",
             "No running recognition",
             "No crossing-street recognition",
             "No identity recognition"
         ]
-
     }
 
 
 # ============================================================
-# END OF AURA HUMAN POSE ANALYSIS ENGINE V5.0
+# END OF AURA HUMAN POSE ANALYSIS ENGINE V6.0
 # ============================================================
-
-         
