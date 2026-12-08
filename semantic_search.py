@@ -1,530 +1,397 @@
 
-import re
-import hashlib
 import streamlit as st
-import cv2
 import torch
-import numpy as np
 import torch.nn.functional as F
+import numpy as np
 
 from PIL import Image
-from typing import List, Dict, Any
+from transformers import CLIPModel, CLIPProcessor
+from typing import Any, Dict, List, Optional
 
-from object_detection import detect_objects
 
-
-# ==================================================
-# HK AURA AI — SEMANTIC SEARCH ENGINE V2
-# ==================================================
+# =========================================================
+# HK AURA AI — UNIVERSAL SEMANTIC VISUAL SEARCH
+# =========================================================
 
 MODEL_NAME = "openai/clip-vit-base-patch32"
-
 BATCH_SIZE = 8
-DETECTION_CONFIDENCE = 0.30
-MIN_SIMILARITY = 0.20
+
+DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
+
+
+# Common object names for optional compatibility with
+# the existing YOLO object-detection module.
+# CLIP semantic search itself is not restricted to this list.
 
 OBJECT_GROUPS = {
-    "person": {"person"},
-    "people": {"person"},
-    "human": {"person"},
-    "car": {"car"},
-    "bus": {"bus"},
-    "truck": {"truck"},
-    "bicycle": {"bicycle"},
-    "bike": {"bicycle"},
-    "motorcycle": {"motorcycle"},
-    "motorbike": {"motorcycle"},
-    "dog": {"dog"},
-    "cat": {"cat"},
-    "bottle": {"bottle"},
-    "chair": {"chair"},
-    "laptop": {"laptop"},
-    "phone": {"cell phone"},
-    "handbag": {"handbag"},
-    "backpack": {"backpack"},
-    "suitcase": {"suitcase"},
-    "bag": {"handbag", "backpack", "suitcase"},
-    "ball": {"sports ball"},
-    "sports ball": {"sports ball"},
-    "train": {"train"}
+    "person": ["person", "people", "human", "man", "woman"],
+    "car": ["car", "vehicle", "automobile"],
+    "bus": ["bus"],
+    "truck": ["truck", "lorry"],
+    "bicycle": ["bicycle", "bike", "cycle"],
+    "motorcycle": ["motorcycle", "motorbike"],
+    "dog": ["dog"],
+    "cat": ["cat"],
+    "backpack": ["backpack", "rucksack"],
+    "handbag": ["handbag", "purse", "bag"],
+    "suitcase": ["suitcase", "luggage"],
+    "bottle": ["bottle", "water bottle"],
+    "chair": ["chair"],
+    "laptop": ["laptop", "computer"],
+    "cell phone": ["phone", "mobile", "cell phone"],
+    "sports ball": ["ball", "sports ball"],
+    "train": ["train"],
 }
 
 
-# ==================================================
+# =========================================================
 # MODEL LOADING
-# ==================================================
+# =========================================================
 
-@st.cache_resource(
-    show_spinner="Loading HK AURA AI semantic intelligence..."
-)
+@st.cache_resource(show_spinner="Loading HK AURA AI visual intelligence...")
 def load_clip_model():
-
-    from transformers import CLIPProcessor, CLIPModel
-
-    torch.set_num_threads(1)
-
-    device = "cuda" if torch.cuda.is_available() else "cpu"
 
     processor = CLIPProcessor.from_pretrained(MODEL_NAME)
 
     model = CLIPModel.from_pretrained(MODEL_NAME)
 
-    model.to(device)
+    model.to(DEVICE)
+
     model.eval()
 
-    return processor, model, device
+    return processor, model
 
 
-# ==================================================
-# FRAME CONVERSION
-# ==================================================
+# =========================================================
+# IMAGE PREPARATION
+# =========================================================
 
-def convert_frame(frame):
+def prepare_image(image: Any) -> Optional[Image.Image]:
 
-    if frame is None:
-        return None
-
-    if isinstance(frame, Image.Image):
-        return frame.convert("RGB")
-
-    if not isinstance(frame, np.ndarray):
-        return None
-
-    if frame.size == 0:
+    if image is None:
         return None
 
     try:
 
-        if frame.ndim == 2:
-            return Image.fromarray(frame).convert("RGB")
+        if isinstance(image, Image.Image):
+            return image.convert("RGB")
 
-        if frame.ndim == 3 and frame.shape[2] == 3:
+        if isinstance(image, np.ndarray):
 
-            return Image.fromarray(
-                cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-            )
+            if image.size == 0:
+                return None
 
-        if frame.ndim == 3 and frame.shape[2] == 4:
+            array = image
 
-            return Image.fromarray(
-                cv2.cvtColor(frame, cv2.COLOR_BGRA2RGB)
-            )
+            if array.ndim == 2:
+                return Image.fromarray(array).convert("RGB")
+
+            if array.ndim != 3:
+                return None
+
+            if array.shape[2] == 4:
+                array = array[:, :, :3]
+
+            # OpenCV frames are normally BGR.
+            # Convert to RGB for CLIP.
+            array = array[:, :, ::-1]
+
+            array = np.ascontiguousarray(array)
+
+            return Image.fromarray(array).convert("RGB")
+
+        return None
 
     except Exception:
         return None
 
-    return None
+
+# =========================================================
+# FRAME EXTRACTION
+# =========================================================
+
+def get_frame_image(frame: Any) -> Optional[Any]:
+
+    if isinstance(frame, dict):
+
+        for key in (
+            "image",
+            "frame",
+            "img",
+            "original_frame",
+            "annotated_image"
+        ):
+
+            if frame.get(key) is not None:
+                return frame[key]
+
+        return None
+
+    return frame
 
 
-# ==================================================
-# IMAGE EMBEDDINGS
-# ==================================================
+def get_frame_metadata(frame: Any) -> Dict[str, Any]:
 
-def extract_image_features(model, inputs):
+    if not isinstance(frame, dict):
+        return {}
 
-    output = model.vision_model(
-        pixel_values=inputs["pixel_values"],
-        return_dict=True
-    )
-
-    features = model.visual_projection(
-        output.pooler_output
-    )
-
-    return F.normalize(features, p=2, dim=-1)
-
-
-# ==================================================
-# TEXT EMBEDDINGS
-# ==================================================
-
-def extract_text_features(model, inputs):
-
-    output = model.text_model(
-        input_ids=inputs["input_ids"],
-        attention_mask=inputs.get("attention_mask"),
-        return_dict=True
-    )
-
-    features = model.text_projection(
-        output.pooler_output
-    )
-
-    return F.normalize(features, p=2, dim=-1)
-
-
-# ==================================================
-# OBJECT REQUIREMENTS
-# ==================================================
-
-def get_required_object_groups(query):
-
-    query = query.lower()
-
-    groups = []
-
-    phrases = sorted(
-        OBJECT_GROUPS.keys(),
-        key=len,
-        reverse=True
-    )
-
-    for phrase in phrases:
-
-        pattern = r"\b" + re.escape(phrase) + r"\b"
-
-        if re.search(pattern, query):
-
-            group = OBJECT_GROUPS[phrase]
-
-            if group not in groups:
-                groups.append(group)
-
-            query = re.sub(pattern, " ", query)
-
-    return groups
-
-
-# ==================================================
-# STRICT OBJECT VERIFICATION
-# ==================================================
-
-def verify_frame_objects(image, required_groups):
-
-    if not required_groups:
-        return True, []
-
-    rgb = np.asarray(image.convert("RGB"))
-
-    bgr = cv2.cvtColor(
-        rgb,
-        cv2.COLOR_RGB2BGR
-    )
-
-    detections = detect_objects(
-        bgr,
-        confidence=DETECTION_CONFIDENCE
-    )
-
-    detected = {
-        str(item.get("object", "")).lower()
-        for item in detections
+    return {
+        "video": frame.get(
+            "video",
+            frame.get("video_name", "Unknown video")
+        ),
+        "timestamp": frame.get(
+            "timestamp",
+            frame.get("time", 0)
+        )
     }
 
-    matched_objects = []
 
-    for group in required_groups:
+# =========================================================
+# NATURAL LANGUAGE QUERY PROMPTS
+# =========================================================
 
-        matches = group.intersection(detected)
+def build_search_prompts(query: str) -> List[str]:
 
-        if not matches:
-            return False, []
+    query = str(query).strip()
 
-        matched_objects.extend(matches)
+    if not query:
+        return []
 
-    return True, sorted(set(matched_objects))
-
-
-# ==================================================
-# MULTI-PROMPT SEARCH
-# ==================================================
-
-def build_search_prompts(query):
-
-    query = query.strip()
-
-    prompts = [
+    return [
         query,
-        f"A photograph of {query}.",
-        f"A video frame showing {query}.",
-        f"A clear visual scene containing {query}."
+        f"A video frame showing {query}",
+        f"A photograph showing {query}",
+        f"A scene containing {query}",
+        f"A camera image showing {query}",
     ]
 
-    return list(dict.fromkeys(prompts))
 
+# =========================================================
+# TEXT EMBEDDINGS
+# =========================================================
 
-# ==================================================
-# FRAME DUPLICATE CHECK
-# ==================================================
+def encode_text_prompts(
+    prompts: List[str],
+    processor,
+    model
+):
 
-def frame_fingerprint(image):
-
-    small = image.resize((32, 32)).convert("RGB")
-
-    data = np.asarray(
-        small,
-        dtype=np.uint8
+    inputs = processor(
+        text=prompts,
+        return_tensors="pt",
+        padding=True,
+        truncation=True
     )
 
-    return hashlib.sha256(
-        data.tobytes()
-    ).hexdigest()
+    inputs = {
+        key: value.to(DEVICE)
+        for key, value in inputs.items()
+    }
+
+    with torch.no_grad():
+
+        features = model.get_text_features(**inputs)
+
+        features = F.normalize(features, p=2, dim=-1)
+
+    return features
 
 
-# ==================================================
+# =========================================================
+# IMAGE EMBEDDINGS
+# =========================================================
+
+def encode_image_batch(
+    images: List[Image.Image],
+    processor,
+    model
+):
+
+    inputs = processor(
+        images=images,
+        return_tensors="pt"
+    )
+
+    inputs = {
+        key: value.to(DEVICE)
+        for key, value in inputs.items()
+    }
+
+    with torch.no_grad():
+
+        features = model.get_image_features(**inputs)
+
+        features = F.normalize(features, p=2, dim=-1)
+
+    return features
+
+
+# =========================================================
+# OPTIONAL OBJECT GROUP COMPATIBILITY
+# =========================================================
+
+def get_required_object_groups(query: str) -> List[str]:
+
+    query_words = set(
+        str(query).lower().replace(",", " ").split()
+    )
+
+    required = []
+
+    for label, synonyms in OBJECT_GROUPS.items():
+
+        if any(
+            synonym in query_words
+            for synonym in synonyms
+        ):
+
+            required.append(label)
+
+    return required
+
+
+# =========================================================
 # MAIN SEMANTIC SEARCH
-# ==================================================
+# =========================================================
 
 def search_video_frames(
     query: str,
-    frames: List[Dict[str, Any]],
+    frames: List[Any],
     top_k: int = 50,
-    minimum_similarity: float = MIN_SIMILARITY
-):
+    minimum_similarity: float = 0.0
+) -> List[Dict[str, Any]]:
 
-    if not isinstance(query, str) or not query.strip():
+    query = str(query).strip()
+
+    if not query or not frames:
         return []
 
-    if not isinstance(frames, list) or top_k <= 0:
+    if not 0.0 <= minimum_similarity <= 1.0:
+        minimum_similarity = 0.0
+
+    try:
+
+        processor, model = load_clip_model()
+
+    except Exception as error:
+
+        st.error(
+            f"Visual search model could not load: {error}"
+        )
+
         return []
 
-    minimum_similarity = max(
-        0.0,
-        min(float(minimum_similarity), 1.0)
-    )
+    prompts = build_search_prompts(query)
+
+    if not prompts:
+        return []
+
+    try:
+
+        text_features = encode_text_prompts(
+            prompts,
+            processor,
+            model
+        )
+
+    except Exception as error:
+
+        st.error(
+            f"Text understanding failed: {error}"
+        )
+
+        return []
+
+    results = []
 
     valid_frames = []
-    pil_images = []
 
-    seen_fingerprints = set()
+    valid_images = []
 
-    # ----------------------------------------------
-    # PREPARE FRAMES
-    # ----------------------------------------------
+    # Prepare frames without losing their original metadata.
+    for index, frame in enumerate(frames):
 
-    for item in frames:
+        raw_image = get_frame_image(frame)
 
-        if not isinstance(item, dict):
-            continue
-
-        image = convert_frame(item.get("image"))
+        image = prepare_image(raw_image)
 
         if image is None:
             continue
 
-        fingerprint = frame_fingerprint(image)
+        valid_frames.append((index, frame))
 
-        if fingerprint in seen_fingerprints:
-            continue
+        valid_images.append(image)
 
-        seen_fingerprints.add(fingerprint)
-
-        valid_frames.append(item)
-        pil_images.append(image)
-
-    if not pil_images:
+    if not valid_images:
         return []
 
-    # ----------------------------------------------
-    # LOAD MODEL
-    # ----------------------------------------------
+    # Process images in batches to reduce memory use.
+    for start in range(0, len(valid_images), BATCH_SIZE):
 
-    processor, model, device = load_clip_model()
+        batch_images = valid_images[
+            start:start + BATCH_SIZE
+        ]
 
-    image_embeddings = []
+        batch_frames = valid_frames[
+            start:start + BATCH_SIZE
+        ]
 
-    # ----------------------------------------------
-    # IMAGE FEATURE EXTRACTION
-    # ----------------------------------------------
+        try:
 
-    with torch.inference_mode():
-
-        for start in range(
-            0,
-            len(pil_images),
-            BATCH_SIZE
-        ):
-
-            batch = pil_images[
-                start:start + BATCH_SIZE
-            ]
-
-            inputs = processor(
-                images=batch,
-                return_tensors="pt"
+            image_features = encode_image_batch(
+                batch_images,
+                processor,
+                model
             )
 
-            inputs = {
-                key: value.to(device)
-                for key, value in inputs.items()
-            }
+            # Compare each frame with all query prompts.
+            similarities = image_features @ text_features.T
 
-            features = extract_image_features(
-                model,
-                inputs
-            )
+            # Use the strongest prompt match for each frame.
+            best_scores = similarities.max(dim=1).values
 
-            image_embeddings.append(
-                features.cpu()
-            )
+            for position, score in enumerate(best_scores):
 
-        image_embeddings = torch.cat(
-            image_embeddings,
-            dim=0
-        )
+                similarity = float(score.item())
 
-        # ------------------------------------------
-        # TEXT FEATURE EXTRACTION
-        # ------------------------------------------
-
-        prompts = build_search_prompts(query)
-
-        text_inputs = processor(
-            text=prompts,
-            return_tensors="pt",
-            padding=True,
-            truncation=True
-        )
-
-        text_inputs = {
-            key: value.to(device)
-            for key, value in text_inputs.items()
-        }
-
-        text_features = extract_text_features(
-            model,
-            text_inputs
-        ).cpu()
-
-        text_embedding = F.normalize(
-            text_features.mean(
-                dim=0,
-                keepdim=True
-            ),
-            p=2,
-            dim=-1
-        )
-
-        # ------------------------------------------
-        # SEMANTIC SIMILARITY
-        # ------------------------------------------
-
-        similarities = torch.matmul(
-            image_embeddings,
-            text_embedding.T
-        ).squeeze(1)
-
-    scores = similarities.numpy()
-
-    # ----------------------------------------------
-    # REQUIRED OBJECTS
-    # ----------------------------------------------
-
-    required_groups = get_required_object_groups(
-        query
-    )
-
-    ranked_indices = np.argsort(scores)[::-1]
-
-    results = []
-
-    rejected_count = 0
-    verification_errors = 0
-
-    # ----------------------------------------------
-    # VERIFY CANDIDATES
-    # ----------------------------------------------
-
-    for index in ranked_indices:
-
-        score = float(scores[int(index)])
-
-        # Reject weak semantic matches.
-        if score < minimum_similarity:
-            continue
-
-        item = valid_frames[int(index)]
-        image = pil_images[int(index)]
-
-        matched_objects = []
-
-        if required_groups:
-
-            try:
-
-                verified, matched_objects = verify_frame_objects(
-                    image,
-                    required_groups
-                )
-
-                if not verified:
-                    rejected_count += 1
+                if similarity < minimum_similarity:
                     continue
 
-            except Exception:
+                original_index, original_frame = batch_frames[position]
 
-                verification_errors += 1
-                continue
+                metadata = get_frame_metadata(
+                    original_frame
+                )
 
-            verification_status = (
-                "Required objects detected"
+                results.append({
+                    "frame_index": original_index,
+                    "video": metadata.get("video"),
+                    "timestamp": metadata.get("timestamp"),
+                    "similarity": similarity,
+                    "image": original_frame.get("image")
+                    if isinstance(original_frame, dict)
+                    else original_frame,
+                    "query": query,
+                    "verification_status": (
+                        "Semantic match — object and posture "
+                        "verification not yet performed"
+                    ),
+                    "verified_objects": [],
+                    "semantic_match": True
+                })
+
+        except Exception as error:
+
+            st.warning(
+                f"Some frames could not be processed: {error}"
             )
 
-        else:
-
-            verification_status = (
-                "Semantic similarity only — not independently verified"
-            )
-
-        # ------------------------------------------
-        # RESULT
-        # ------------------------------------------
-
-        results.append({
-
-            "video": item.get(
-                "video",
-                "Unknown video"
-            ),
-
-            "timestamp": item.get(
-                "timestamp",
-                0
-            ),
-
-            "similarity": round(
-                score,
-                4
-            ),
-
-            "image": item.get("image"),
-
-            "verified_objects": matched_objects,
-
-            "verification_status": verification_status,
-
-            "verification_error": None
-
-        })
-
-        if len(results) >= int(top_k):
-            break
-
-    # ----------------------------------------------
-    # SORT RESULTS
-    # ----------------------------------------------
-
+    # Highest similarity first.
     results.sort(
-        key=lambda result: result["similarity"],
+        key=lambda item: item["similarity"],
         reverse=True
     )
 
-    # ----------------------------------------------
-    # SEARCH REPORT
-    # ----------------------------------------------
-
-    if rejected_count:
-        st.info(
-            f"{rejected_count} candidate frame(s) rejected "
-            "because required objects were not detected."
-        )
-
-    if verification_errors:
-        st.warning(
-            f"Object verification failed for "
-            f"{verification_errors} candidate frame(s). "
-            "Those frames were excluded."
-        )
-
-    return results[:int(top_k)]
+    return results[:max(1, int(top_k))]
     
