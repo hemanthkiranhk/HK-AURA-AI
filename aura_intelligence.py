@@ -166,55 +166,34 @@ def normalize_query(query: str) -> str:
 # QUERY UNDERSTANDING
 # ============================================================
 
+
 def understand_search_request(query: str) -> Dict[str, Any]:
 
     normalized = normalize_query(query)
-
     words = set(normalized.split())
 
     requested_objects = []
-
     requested_activities = []
-
     requested_attributes = []
-
     requested_relations = []
 
-    # Find object synonyms.
     for object_name, synonyms in AURA_OBJECT_TERMS.items():
 
         for synonym in synonyms:
-
-            if " " in synonym:
-
-                if synonym in normalized:
-                    if object_name not in requested_objects:
-                        requested_objects.append(object_name)
-
-                    break
-
-            elif synonym in words:
-
+            if synonym in normalized.split() if " " not in synonym else synonym in normalized:
                 if object_name not in requested_objects:
                     requested_objects.append(object_name)
-
                 break
 
-    # Find activities.
     for activity in AURA_ACTIVITY_TERMS:
-
-        if activity in normalized:
+        if activity in words:
             requested_activities.append(activity)
 
-    # Find visual attributes.
     for attribute in AURA_ATTRIBUTES:
-
         if attribute in words:
             requested_attributes.append(attribute)
 
-    # Find spatial relationships.
     for relation in AURA_RELATION_TERMS:
-
         if relation in normalized:
             requested_relations.append(relation)
 
@@ -224,8 +203,15 @@ def understand_search_request(query: str) -> Dict[str, Any]:
         "requested_activities": requested_activities,
         "requested_attributes": requested_attributes,
         "requested_relations": requested_relations,
-        "requires_visual_understanding": True
+        "requires_visual_understanding": True,
+        "requires_object_detection": bool(requested_objects),
+        "requires_pose_analysis": any(
+            word in words
+            for word in ["standing", "sitting", "walking", "running"]
+        ),
+        "requires_relationship_analysis": bool(requested_relations)
     }
+    
 
 
 # ============================================================
