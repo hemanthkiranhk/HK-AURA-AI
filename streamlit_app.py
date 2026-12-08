@@ -1827,22 +1827,45 @@ elif st.session_state.get("semantic_search_results"):
 
         st.divider()
 
-        verification_status = result.get(
-            "verification_status",
-            ""
+        
+        object_verified = result.get(
+            "object_verified",
+            False
         )
 
-        if (
-            verification_status
-            == "Required objects detected"
-        ):
+        posture_verified = result.get(
+            "posture_verified",
+            False
+        )
+
+        if object_verified and posture_verified:
+
+            st.markdown(
+                f"### Object and Posture Verified Candidate {index}"
+            )
+
+            st.success(
+                "Object and standing-like posture checks passed."
+            )
+
+        elif object_verified:
 
             st.markdown(
                 f"### Object-Verified Candidate {index}"
             )
 
             st.success(
-                "Required object classes detected"
+                "Requested object classes detected."
+            )
+
+        elif posture_verified:
+
+            st.markdown(
+                f"### Posture-Verified Candidate {index}"
+            )
+
+            st.success(
+                "Standing-like posture check passed."
             )
 
         else:
@@ -1852,8 +1875,8 @@ elif st.session_state.get("semantic_search_results"):
             )
 
             st.info(
-                "Visual similarity match — "
-                "object verification not established."
+                "Semantic similarity match; "
+                "independent object verification was not requested."
             )
 
         image = result.get("image")
@@ -1890,20 +1913,35 @@ elif st.session_state.get("semantic_search_results"):
             f"{similarity:.4f}"
         )
 
-        detected_objects = result.get(
-            "verified_objects",
+        object_data = result.get(
+            "object_verification",
+            {}
+        )
+
+        detected_objects = object_data.get(
+            "detected",
             []
         )
 
         st.write(
             "**Detected objects:**",
-            ", ".join(
-                map(str, detected_objects)
-            )
+            ", ".join(map(str, detected_objects))
             if detected_objects
             else "No objects confirmed"
         )
 
+        posture_data = result.get("posture", {})
+
+        if posture_data.get("checked"):
+
+            st.write(
+                "**Posture verification:**",
+                posture_data.get(
+                    "reason",
+                    "Not available"
+                )
+            )
+            
     # ----------------------------------------------
     # SEARCH RESULT CSV EXPORT
     # ----------------------------------------------
