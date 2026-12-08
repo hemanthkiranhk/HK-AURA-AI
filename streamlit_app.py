@@ -1689,8 +1689,9 @@ else:
     )
 
     
+    
     # ----------------------------------------------
-    # SEARCH EXECUTION
+    # SEARCH EXECUTION — HK AURA AI V3
     # ----------------------------------------------
 
     if st.button(
@@ -1700,7 +1701,9 @@ else:
         key="aura_semantic_run_v2"
     ):
 
-        if not semantic_query.strip():
+        query_text = semantic_query.strip()
+
+        if not query_text:
 
             st.warning("Enter a search description first.")
 
@@ -1717,33 +1720,36 @@ else:
             try:
 
                 with st.spinner(
-                    "HK AURA AI is analysing and verifying video frames..."
+                    "HK AURA AI is searching and verifying video frames..."
                 ):
 
                     filtered_results = unified_visual_search(
-                        query=semantic_query.strip(),
+                        query=query_text,
                         frames=st.session_state["semantic_frames"],
-                        maximum_results=10,
-                        minimum_similarity=0.20
+                        maximum_results=max_results,
+                        minimum_similarity=minimum_similarity
                     )
 
-                    st.session_state["semantic_search_results"] = filtered_results
-                    st.session_state["semantic_results"] = filtered_results
-
-                    st.session_state["semantic_last_query"] = (
-                        semantic_query.strip()
+                    st.session_state["semantic_search_results"] = (
+                        filtered_results
                     )
+
+                    st.session_state["semantic_results"] = (
+                        filtered_results
+                    )
+
+                    st.session_state["semantic_last_query"] = query_text
 
                     if filtered_results:
 
                         st.success(
-                            f"Found {len(filtered_results)} candidate frames."
+                            f"Found {len(filtered_results)} matching candidate frames."
                         )
 
                     else:
 
                         st.info(
-                            "No frames passed the current verification checks."
+                            "No frames passed the current search and verification checks."
                         )
 
             except Exception as error:
