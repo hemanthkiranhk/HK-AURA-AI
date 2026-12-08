@@ -2,6 +2,21 @@
 import streamlit as st
 import cv2
 import numpy as np
+
+# ============================================================
+# HK AURA AI — CENTRAL INTELLIGENCE CONNECTION
+# ============================================================
+
+try:
+    from aura_brain import ask_aura, inspect_with_aura
+
+    AURA_BRAIN_AVAILABLE = True
+    AURA_BRAIN_ERROR = None
+
+except Exception as error:
+    AURA_BRAIN_AVAILABLE = False
+    AURA_BRAIN_ERROR = str(error)
+    
 import tempfile
 import os
 import html
