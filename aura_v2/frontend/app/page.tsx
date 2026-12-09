@@ -281,6 +281,10 @@ export default function Home() {
         <section>
           <h3 style={{ fontSize: 19, marginBottom: 17 }}>
             Intelligence Modules
+
+                    <section style={{ marginBottom: 35 }}>
+          <VideoLibrary />
+        </section>
           </h3>
 
           <div style={{
