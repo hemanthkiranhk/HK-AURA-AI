@@ -699,42 +699,32 @@ def render_brand_header():
 
     st.markdown(
         """
-        <div style="
-            padding: 18px 0 12px 0;
-            border-bottom:
-                1px solid rgba(100,150,210,0.20);
-        ">
-
-            <div class="aura-eyebrow">
-                HK HYPERTECH
-            </div>
-
-            <h1 style="
-                font-size: 34px;
-                margin: 4px 0;
-                color: #F1F6FF;
-            ">
-                HK AURA AI
-            </h1>
-
-            <div style="
-                color: #82B8F0;
-                font-size: 14px;
-                font-weight: 600;
-            ">
-                One Vision. One Intelligence.
-            </div>
-
-            <p class="aura-subtitle">
-                Advanced Visual Intelligence Platform
-            </p>
-
+        <div class="aura-eyebrow">
+            HK HYPERTECH
         </div>
+
+        <h1 style="
+            font-size: 34px;
+            margin: 4px 0;
+            color: #F1F6FF;
+        ">
+            HK AURA AI
+        </h1>
+
+        <div style="
+            color: #82B8F0;
+            font-size: 14px;
+            font-weight: 600;
+        ">
+            One Vision. One Intelligence.
+        </div>
+
+        <p class="aura-subtitle">
+            Advanced Visual Intelligence Platform
+        </p>
         """,
         unsafe_allow_html=True
     )
-
-
 render_brand_header()
 
 
