@@ -1073,7 +1073,7 @@ elif not SEMANTIC_AVAILABLE:
 # VIDEO UPLOAD
 # ============================================================
 
-st.header("🎬 Video Analysis")
+st.header("Video Analysis")
 
 st.caption(
     "Upload one or more supported videos for visual analysis."
@@ -1120,7 +1120,7 @@ if uploaded_videos:
 # ANALYSIS SETTINGS
 # ============================================================
 
-st.subheader("⚙️ Analysis Settings")
+st.subheader(" Analysis Settings")
 
 settings_col1, settings_col2, settings_col3 = st.columns(3)
 
@@ -1173,7 +1173,7 @@ ANALYSIS_AVAILABLE = (
 # ============================================================
 
 analyse_button = st.button(
-    "🚀 Analyse Uploaded Videos",
+    "Analyse Uploaded Videos",
     type="primary",
     use_container_width=True,
     disabled=(
@@ -1977,7 +1977,7 @@ if aura_rows:
         # ----------------------------------------------------
 
         st.divider()
-        st.subheader("🖼️ Analysed Frame Gallery")
+        st.subheader("Analysed Frame Gallery")
 
         gallery_records = []
 
