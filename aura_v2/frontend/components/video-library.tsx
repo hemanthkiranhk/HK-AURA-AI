@@ -1,8 +1,10 @@
+
 "use client";
 
 import { useEffect, useState } from "react";
 import { Database, RefreshCw, Video, AlertCircle } from "lucide-react";
 import { AURA_CONFIG } from "../lib/config";
+import VideoProcessor from "./video-processor";
 
 interface AuraVideo {
   video_id: string;
@@ -33,7 +35,7 @@ export default function VideoLibrary() {
       );
 
       if (!response.ok) {
-        throw new Error("Could not load the video library.");
+        throw new Error("Could not load video library.");
       }
 
       const data =
@@ -41,7 +43,7 @@ export default function VideoLibrary() {
 
       setVideos(data.videos || []);
     } catch {
-      setError("Backend unavailable. Check the server connection.");
+      setError("Backend unavailable. Check server connection.");
     } finally {
       setLoading(false);
     }
@@ -53,23 +55,13 @@ export default function VideoLibrary() {
 
   return (
     <section className="aura-card">
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          gap: 12,
-        }}
-      >
+      <div className="flex items-center justify-between gap-3">
         <div>
-          <h3 style={{ fontSize: 19 }}>
-            <Database
-              size={19}
-              style={{ display: "inline", marginRight: 9 }}
-            />
+          <h3 className="text-lg font-semibold">
+            <Database size={19} className="inline mr-2" />
             Video Library
           </h3>
-          <p className="aura-muted" style={{ fontSize: 12, marginTop: 8 }}>
+          <p className="aura-muted text-xs mt-2">
             Uploaded footage registered by AURA AI.
           </p>
         </div>
@@ -78,82 +70,45 @@ export default function VideoLibrary() {
           onClick={loadVideos}
           disabled={loading}
           aria-label="Refresh video library"
-          style={{
-            background: "transparent",
-            color: "white",
-            border: "1px solid var(--border)",
-            borderRadius: 9,
-            padding: 10,
-          }}
+          className="border rounded-lg p-2"
         >
           <RefreshCw size={17} />
         </button>
       </div>
 
-      {loading && (
-        <p className="aura-muted" style={{ marginTop: 22 }}>
-          Loading video library...
-        </p>
-      )}
+      {loading && <p className="aura-muted mt-5">Loading...</p>}
 
       {error && (
-        <p style={{ color: "#ff9b9b", marginTop: 22, fontSize: 13 }}>
-          <AlertCircle
-            size={15}
-            style={{ display: "inline", marginRight: 7 }}
-          />
+        <p role="alert" className="text-red-400 mt-5 text-sm">
+          <AlertCircle size={15} className="inline mr-2" />
           {error}
         </p>
       )}
 
       {!loading && !error && videos.length === 0 && (
-        <p className="aura-muted" style={{ marginTop: 22, fontSize: 13 }}>
+        <p className="aura-muted mt-5 text-sm">
           No videos uploaded yet.
         </p>
       )}
 
-      {!loading && !error && videos.length > 0 && (
-        <div style={{ marginTop: 20 }}>
-          <p className="aura-muted" style={{ fontSize: 12, marginBottom: 12 }}>
-            {videos.length} video(s) registered
-          </p>
-
-          {videos.map((video) => (
-            <div
-              key={video.video_id}
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 12,
-                padding: 14,
-                marginBottom: 9,
-                border: "1px solid var(--border)",
-                borderRadius: 10,
-              }}
-            >
-              <Video size={21} color="#a995ff" />
-
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <strong
-                  style={{
-                    display: "block",
-                    fontSize: 13,
-                    overflowWrap: "anywhere",
-                  }}
-                >
-                  {video.filename}
-                </strong>
-
-                <p className="aura-muted" style={{ fontSize: 11, marginTop: 6 }}>
-                  {(video.size_bytes / (1024 * 1024)).toFixed(1)} MB
-                  {" · "}
-                  {video.status}
-                </p>
-              </div>
+      {!loading && !error && videos.map((video) => (
+        <div key={video.video_id} className="mt-5 border rounded-xl p-4">
+          <div className="flex items-center gap-3 mb-4">
+            <Video size={21} color="#a995ff" />
+            <div className="min-w-0 flex-1">
+              <strong className="text-sm break-words">
+                {video.filename}
+              </strong>
+              <p className="aura-muted text-xs mt-1">
+                {(video.size_bytes / (1024 * 1024)).toFixed(1)} MB
+                {" · "}{video.status}
+              </p>
             </div>
-          ))}
+          </div>
+
+          <VideoProcessor videoId={video.video_id} />
         </div>
-      )}
+      ))}
     </section>
   );
 }
