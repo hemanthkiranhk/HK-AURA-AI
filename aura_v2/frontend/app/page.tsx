@@ -1,6 +1,6 @@
 
 "use client";
-
+import { AURA_CONFIG } from "../lib/config";
 import { useState } from "react";
 import {
   Activity,
@@ -250,6 +250,19 @@ export default function Home() {
               }}
             >
               <p>Video: {result.video_id}</p>
+              <img
+  src={`${AURA_CONFIG.API_BASE_URL}/videos/${encodeURIComponent(
+    result.video_id
+  )}/frames/${encodeURIComponent(result.image_file)}`}
+  alt={`Matching video frame at ${result.timestamp_seconds} seconds`}
+  loading="lazy"
+  style={{
+    width: "100%",
+    maxWidth: 500,
+    borderRadius: 10,
+    marginTop: 12,
+  }}
+/>
               <p className="aura-muted" style={{ fontSize: 12, marginTop: 7 }}>
                 Timestamp: {result.timestamp_seconds.toFixed(2)} seconds
               </p>
