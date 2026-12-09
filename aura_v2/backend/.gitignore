@@ -1,0 +1,25 @@
+# Uploaded video footage
+storage/
+*.mp4
+*.mov
+*.avi
+
+# Python cache
+__pycache__/
+*.py[cod]
+
+# Virtual environments
+venv/
+.venv/
+
+# Environment secrets
+.env
+.env.*
+
+# Database files
+*.db
+*.sqlite
+*.sqlite3
+
+# Logs
+*.log
