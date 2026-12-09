@@ -1,3 +1,4 @@
+
 import { AURA_CONFIG, API_ENDPOINTS } from "./config";
 
 export interface AuraUploadResponse {
@@ -5,19 +6,21 @@ export interface AuraUploadResponse {
   filename: string;
   status: string;
   message?: string;
+  size_bytes?: number;
 }
 
 export async function uploadAuraVideo(
   file: File,
   onProgress?: (progress: number) => void
 ): Promise<AuraUploadResponse> {
-  const allowedTypes = [
-    "video/mp4",
-    "video/quicktime",
-    "video/x-msvideo",
-  ];
+  const allowedExtensions = [".mp4", ".mov", ".avi"];
 
-  if (!allowedTypes.includes(file.type)) {
+  const filename = file.name.toLowerCase();
+  const isValidExtension = allowedExtensions.some(
+    (extension) => filename.endsWith(extension)
+  );
+
+  if (!isValidExtension) {
     throw new Error("Please upload an MP4, MOV, or AVI video.");
   }
 
@@ -26,22 +29,39 @@ export async function uploadAuraVideo(
 
   onProgress?.(0);
 
-  const response = await fetch(
-    `${AURA_CONFIG.API_BASE_URL}${API_ENDPOINTS.VIDEO_UPLOAD}`,
-    {
-      method: "POST",
-      body: formData,
-    }
-  );
+  let response: Response;
 
-  if (!response.ok) {
-    throw new Error(`Upload failed: ${response.status}`);
+  try {
+    response = await fetch(
+      `${AURA_CONFIG.API_BASE_URL}${API_ENDPOINTS.VIDEO_UPLOAD}`,
+      {
+        method: "POST",
+        body: formData,
+      }
+    );
+  } catch {
+    throw new Error(
+      "Cannot connect to AURA AI server. Check your internet connection and backend status."
+    );
   }
 
-  const result =
-    (await response.json()) as AuraUploadResponse;
+  const responseText = await response.text();
+
+  let result: any;
+
+  try {
+    result = responseText ? JSON.parse(responseText) : {};
+  } catch {
+    throw new Error("The server returned an invalid response.");
+  }
+
+  if (!response.ok) {
+    throw new Error(
+      result.detail || `Upload failed with status ${response.status}.`
+    );
+  }
 
   onProgress?.(100);
 
-  return result;
+  return result as AuraUploadResponse;
 }
