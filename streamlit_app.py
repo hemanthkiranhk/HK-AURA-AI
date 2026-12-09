@@ -983,40 +983,84 @@ st.divider()
 
 with st.sidebar:
 
-    st.title("🔍 AURA CONTROL")
-
-    st.caption("HK HYPERTECH | Version 8.0")
-
-    st.divider()
-
-    st.subheader("System Status")
-
-    st.write(
-        "Object Detection:",
-        "Available" if AI_AVAILABLE else "🔴 Unavailable"
-    )
-
-    st.write(
-        "Semantic Search:",
-        " Available" if SEMANTIC_AVAILABLE else "🔴 Unavailable"
-    )
-
-    st.write(
-        "AURA Assistant:",
-        " Available" if AURA_BRAIN_AVAILABLE else "🔴 Unavailable"
-    )
-
-    st.write(
-        "Visual Theme:",
-        " Available" if THEME_AVAILABLE else "⚪ Default"
-    )
-
-    st.write(
-        "UI Components:",
-        " Available" if UI_COMPONENTS_AVAILABLE else "⚪ Default"
+    st.markdown(
+        """
+        <div style="padding: 8px 0 14px 0;">
+            <div style="
+                color: #E8EEF8;
+                font-size: 23px;
+                font-weight: 750;
+                letter-spacing: 1.5px;
+            ">AURA CONTROL</div>
+            <div style="
+                color: #8293AA;
+                font-size: 11px;
+                letter-spacing: 1.3px;
+                margin-top: 5px;
+            ">HK HYPERTECH | VERSION 8.0</div>
+        </div>
+        """,
+        unsafe_allow_html=True
     )
 
     st.divider()
+
+    st.markdown(
+        """
+        <div style="
+            color: #AAB8CC;
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 1.5px;
+            margin: 10px 0 14px 0;
+        ">SYSTEM MONITOR</div>
+        """,
+        unsafe_allow_html=True
+    )
+
+    system_status = [
+        ("Object Detection", AI_AVAILABLE),
+        ("Semantic Search", SEMANTIC_AVAILABLE),
+        ("AURA Assistant", AURA_BRAIN_AVAILABLE),
+        ("Visual Theme", THEME_AVAILABLE),
+        ("UI Components", UI_COMPONENTS_AVAILABLE),
+    ]
+
+    for component, is_available in system_status:
+
+        status_text = "ONLINE" if is_available else "OFFLINE"
+        status_color = "#477BCB" if is_available else "#D65B91"
+
+        st.markdown(
+            f"""
+            <div style="
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                padding: 12px 10px;
+                margin-bottom: 5px;
+                border-bottom: 1px solid rgba(130,150,180,0.16);
+            ">
+                <span style="
+                    color: #D8E1ED;
+                    font-size: 12px;
+                    font-weight: 500;
+                ">{component}</span>
+
+                <span style="
+                    color: {status_color};
+                    font-size: 10px;
+                    font-weight: 800;
+                    letter-spacing: 1.2px;
+                ">{status_text}</span>
+            </div>
+            """,
+            unsafe_allow_html=True
+        )
+
+    st.divider()
+    
+
 
     st.subheader("Analysis Information")
 
@@ -3053,7 +3097,7 @@ with st.expander(
 
 st.divider()
 
-st.header("🧠 AURA Intelligence Assistant")
+st.header(" AURA Intelligence Assistant")
 
 st.caption(
     "Ask questions about a frame from your analysed footage."
