@@ -2426,27 +2426,27 @@ with dashboard_tabs[3]:
         gallery_columns = st.columns(3)
 
                 for index, item in enumerate(
-            filtered_gallery[:MAX_GALLERY_IMAGES]
-        ):
-            frame_image = item.get("image")
+    filtered_gallery[:MAX_GALLERY_IMAGES]
+):
+    frame_image = item.get("image")
 
-            if frame_image is None:
-                frame_image = item.get("frame")
+    if frame_image is None:
+        frame_image = item.get("frame")
 
-            if frame_image is None:
-                continue
+    if frame_image is None:
+        continue
 
-            if not safe_image(frame_image):
-                continue
+    if not safe_image(frame_image):
+        continue
 
-            with gallery_columns[index % 3]:
-                st.image(
-                    cv2.cvtColor(
-                        frame_image,
-                        cv2.COLOR_BGR2RGB
-                    ),
-                    use_container_width=True
-                )
+    with gallery_columns[index % 3]:
+        st.image(
+            cv2.cvtColor(
+                frame_image,
+                cv2.COLOR_BGR2RGB
+            ),
+            use_container_width=True
+        )
 
         
 
