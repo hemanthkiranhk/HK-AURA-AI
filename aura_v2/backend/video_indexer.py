@@ -4,24 +4,17 @@ import json
 import cv2
 
 BASE_DIR = Path(__file__).resolve().parent
-STORAGE_DIR = BASE_DIR / "storage"
-FRAME_DIR = STORAGE_DIR / "frames"
+FRAME_DIR = BASE_DIR / "storage" / "frames"
 
 SAMPLE_INTERVAL_SECONDS = 2
 MAX_FRAMES_PER_VIDEO = 300
 
 
 def index_video(video_id: str, video_path: str) -> dict:
-    """
-    Prepare an authorized video for visual search.
-    Samples frames and records timestamps and basic visual metadata.
-    Does not identify people or infer personal attributes.
-    """
-
     source = Path(video_path).resolve()
 
     if not source.is_file():
-        raise FileNotFoundError("Video file was not found.")
+        raise FileNotFoundError("Video file not found.")
 
     output_dir = (FRAME_DIR / video_id).resolve()
 
@@ -33,7 +26,7 @@ def index_video(video_id: str, video_path: str) -> dict:
     capture = cv2.VideoCapture(str(source))
 
     if not capture.isOpened():
-        raise ValueError("Could not open this video.")
+        raise ValueError("Could not open video.")
 
     fps = capture.get(cv2.CAP_PROP_FPS)
     total_frames = int(capture.get(cv2.CAP_PROP_FRAME_COUNT))
@@ -42,7 +35,7 @@ def index_video(video_id: str, video_path: str) -> dict:
 
     if fps <= 0 or total_frames <= 0:
         capture.release()
-        raise ValueError("Video metadata is invalid.")
+        raise ValueError("Invalid video metadata.")
 
     duration = total_frames / fps
     frame_step = max(1, int(fps * SAMPLE_INTERVAL_SECONDS))
@@ -84,7 +77,8 @@ def index_video(video_id: str, video_path: str) -> dict:
                         "timestamp_seconds": round(timestamp, 2),
                         "image_file": filename,
                         "brightness": round(brightness, 2),
-                        "contrast": round(contrast, 2)
+                        "contrast": round(contrast, 2),
+                        "description": ""
                     })
 
                     saved_count += 1
@@ -113,4 +107,4 @@ def index_video(video_id: str, video_path: str) -> dict:
         json.dump(result, file, indent=2)
 
     return result
-  
+    
