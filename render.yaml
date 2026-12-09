@@ -1,0 +1,15 @@
+
+services:
+  - type: web
+    name: hk-aura-ai-api
+    runtime: python
+    plan: free
+    rootDir: aura_v2/backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.9
+      - key: AURA_CLIP_MODEL
+        value: openai/clip-vit-base-patch32
+        
