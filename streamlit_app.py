@@ -2429,10 +2429,10 @@ with dashboard_tabs[3]:
             filtered_gallery[:MAX_GALLERY_IMAGES]
         ):
 
-            frame_image = (
-                item.get("image")
-                or item.get("frame")
-            )
+            frame_image = item.get("image")
+
+if frame_image is None:
+    frame_image = item.get("frame")
 
             if not safe_image(frame_image):
                 continue
