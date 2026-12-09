@@ -993,27 +993,27 @@ with st.sidebar:
 
     st.write(
         "Object Detection:",
-        "🟢 Available" if AI_AVAILABLE else "🔴 Unavailable"
+        "Available" if AI_AVAILABLE else "🔴 Unavailable"
     )
 
     st.write(
         "Semantic Search:",
-        "🟢 Available" if SEMANTIC_AVAILABLE else "🔴 Unavailable"
+        " Available" if SEMANTIC_AVAILABLE else "🔴 Unavailable"
     )
 
     st.write(
         "AURA Assistant:",
-        "🟢 Available" if AURA_BRAIN_AVAILABLE else "🔴 Unavailable"
+        " Available" if AURA_BRAIN_AVAILABLE else "🔴 Unavailable"
     )
 
     st.write(
         "Visual Theme:",
-        "🟢 Available" if THEME_AVAILABLE else "⚪ Default"
+        " Available" if THEME_AVAILABLE else "⚪ Default"
     )
 
     st.write(
         "UI Components:",
-        "🟢 Available" if UI_COMPONENTS_AVAILABLE else "⚪ Default"
+        " Available" if UI_COMPONENTS_AVAILABLE else "⚪ Default"
     )
 
     st.divider()
@@ -1663,7 +1663,7 @@ if analysis_meta:
 
     st.divider()
 
-    st.header("📊 Analysis Summary")
+    st.header("Analysis Summary")
 
     metric1, metric2, metric3, metric4 = st.columns(4)
 
@@ -1720,7 +1720,7 @@ if analysis_meta:
 
 st.divider()
 
-st.header("🎯 Object Intelligence Dashboard")
+st.header(" Object Intelligence Dashboard")
 
 aura_rows = safe_list(
     st.session_state.get("aura_rows")
@@ -1979,20 +1979,15 @@ if aura_rows:
         st.divider()
         st.subheader("🖼️ Analysed Frame Gallery")
 
+        gallery_records = []
+
+        for record in st.session_state.get("gallery_records", []):
+            if isinstance(record, dict):
+                gallery_records.append(record)
+
         gallery_frames = []
 
         for frame_record in gallery_records:
-
-            if not isinstance(frame_record, dict):
-                continue
-
-                    gallery_records = st.session_state.get(
-            "gallery_records",
-            []
-        )
-
-        if not isinstance(gallery_records, list):
-            gallery_records = []
 
             frame_objects = safe_list(
                 frame_record.get("objects")
@@ -2051,13 +2046,15 @@ if aura_rows:
             st.info(
                 "No frames match the selected gallery filters."
             )
+            
+        
 
         # ----------------------------------------------------
         # CSV EXPORT
         # ----------------------------------------------------
 
         st.divider()
-        st.subheader("📁 Export Analysis")
+        st.subheader(" Export Analysis")
 
         csv_data = filtered_df.to_csv(
             index=False
@@ -2068,7 +2065,7 @@ if aura_rows:
         with export_col1:
 
             st.download_button(
-                label="⬇️ Download Detection CSV",
+                label="Download Detection CSV",
                 data=csv_data,
                 file_name="hk_aura_detection_report.csv",
                 mime="text/csv",
@@ -2125,7 +2122,7 @@ if aura_rows:
         # ----------------------------------------------------
 
         st.divider()
-        st.subheader("🖼️ Analysed Frame Gallery")
+        st.subheader(" Analysed Frame Gallery")
 
         gallery_frames = []
 
@@ -2165,7 +2162,7 @@ if aura_rows:
         # ----------------------------------------------------
 
         st.divider()
-        st.subheader("📁 Export Analysis")
+        st.subheader(" Export Analysis")
 
         csv_data = filtered_df.to_csv(
             index=False
@@ -2176,7 +2173,7 @@ if aura_rows:
         with export_col1:
 
             st.download_button(
-                label="⬇️ Download Detection CSV",
+                label="Download Detection CSV",
                 data=csv_data,
                 file_name="hk_aura_detection_report.csv",
                 mime="text/csv",
@@ -2199,7 +2196,7 @@ if aura_rows:
             )
 
             st.download_button(
-                label="⬇️ Download PDF Report",
+                label=" Download PDF Report",
                 data=pdf_data,
                 file_name="hk_aura_analysis_report.pdf",
                 mime="application/pdf",
@@ -2211,7 +2208,7 @@ if aura_rows:
         with export_col1:
 
             st.download_button(
-                label="⬇️ Download Detection CSV",
+                label=" Download Detection CSV",
                 data=csv_data,
                 file_name="hk_aura_detection_report.csv",
                 mime="text/csv",
@@ -2234,7 +2231,7 @@ if aura_rows:
             )
 
             st.download_button(
-                label="⬇️ Download PDF Report",
+                label="Download PDF Report",
                 data=pdf_data,
                 file_name="hk_aura_analysis_report.pdf",
                 mime="application/pdf",
@@ -2263,7 +2260,7 @@ else:
 
 st.divider()
 
-st.header("🎞️ AURA Frame Library")
+st.header("AURA Frame Library")
 
 st.caption(
     "All successfully extracted frames are stored separately "
@@ -2350,7 +2347,7 @@ else:
 
 st.divider()
 
-st.header("🔎 AURA Advanced Visual Search")
+st.header(" AURA Advanced Visual Search")
 
 st.caption(
     "Search analysed footage using natural-language descriptions."
@@ -2444,7 +2441,7 @@ else:
     # --------------------------------------------------------
 
     search_button = st.button(
-        "🧠 Search with AURA",
+        " Search with AURA",
         type="primary",
         use_container_width=True,
         key="aura_execute_visual_search"
@@ -3142,7 +3139,7 @@ else:
             )
 
         if st.button(
-            "🧠 Analyse with AURA",
+            " Analyse with AURA",
             type="primary",
             use_container_width=True,
             key="aura_brain_button"
@@ -3256,7 +3253,7 @@ else:
 
 st.divider()
 
-st.header("🛠️ AURA System Diagnostics")
+st.header("AURA System Diagnostics")
 
 st.caption(
     "Inspect connected modules and application state."
@@ -3442,7 +3439,7 @@ with st.expander(
 
 st.divider()
 
-st.header("♻️ Session Management")
+st.header(" Session Management")
 
 st.caption(
     "Clear the current analysis and search results from this session."
