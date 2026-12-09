@@ -3,46 +3,38 @@ import streamlit as st
 
 
 def apply_theme():
-    """Apply the HK AURA AI premium visual theme."""
+    """HK AURA AI — Premium Intelligence Interface."""
 
     st.markdown(
         """
         <style>
-        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
-
         :root {
-            --aura-bg: #080d18;
-            --aura-panel: #111a2b;
-            --aura-panel-light: #17243a;
-            --aura-cyan: #35d9ff;
-            --aura-purple: #9b7bff;
-            --aura-text: #edf4ff;
-            --aura-muted: #9aabc2;
-            --aura-border: rgba(130, 165, 210, 0.20);
+            --aura-bg: #080f1c;
+            --aura-panel: #111d2e;
+            --aura-panel-light: #17263b;
+            --aura-cyan: #55c8ef;
+            --aura-purple: #9184d9;
+            --aura-text: #edf3fb;
+            --aura-muted: #a3b1c4;
+            --aura-border: rgba(145, 174, 207, 0.18);
         }
 
+        /* Preserve familiar system typography */
         html, body, [class*="css"] {
-            font-family: 'Inter', sans-serif;
+            font-family: Arial, Helvetica, sans-serif;
         }
 
         .stApp {
-            background:
-                radial-gradient(ellipse at 10% 0%,
-                rgba(42, 111, 190, 0.16), transparent 38%),
-                radial-gradient(ellipse at 95% 15%,
-                rgba(121, 77, 210, 0.13), transparent 34%),
-                var(--aura-bg);
+            background: var(--aura-bg);
             color: var(--aura-text);
         }
 
         [data-testid="stHeader"] {
-            background: rgba(8, 13, 24, 0.85);
+            background: rgba(8, 15, 28, 0.96);
         }
 
         [data-testid="stSidebar"] {
-            background: linear-gradient(
-                180deg, #101a2d 0%, #0a1120 100%
-            );
+            background: #0c1727;
             border-right: 1px solid var(--aura-border);
         }
 
@@ -52,23 +44,21 @@ def apply_theme():
 
         h1, h2, h3, h4 {
             color: var(--aura-text) !important;
-            letter-spacing: -0.5px;
+            letter-spacing: -0.35px;
+            text-shadow: none !important;
         }
 
         p, label, li {
             color: var(--aura-muted);
         }
 
+        /* Professional metric cards */
         [data-testid="stMetric"] {
-            background: linear-gradient(
-                145deg,
-                rgba(25, 42, 67, 0.95),
-                rgba(15, 25, 43, 0.95)
-            );
+            background: var(--aura-panel);
             border: 1px solid var(--aura-border);
-            border-radius: 16px;
-            padding: 17px;
-            box-shadow: 0 8px 28px rgba(0, 0, 0, 0.18);
+            border-radius: 13px;
+            padding: 15px;
+            box-shadow: none;
         }
 
         [data-testid="stMetricLabel"] {
@@ -77,75 +67,76 @@ def apply_theme():
 
         [data-testid="stMetricValue"] {
             color: var(--aura-cyan) !important;
-            font-weight: 800;
+            font-weight: 700;
         }
 
+        /* Consistent buttons */
         div.stButton > button {
-            background: linear-gradient(
-                100deg, #147cbb, #6551c9
-            );
+            background: #17618b;
             color: white;
-            border: 1px solid rgba(100, 190, 255, 0.35);
-            border-radius: 11px;
-            font-weight: 700;
-            min-height: 44px;
-            transition: all 0.2s ease;
+            border: 1px solid #287ca7;
+            border-radius: 9px;
+            min-height: 43px;
+            font-weight: 600;
+            box-shadow: none;
+            transition: background 0.18s ease;
         }
 
         div.stButton > button:hover {
+            background: #2079a8;
             border-color: var(--aura-cyan);
-            box-shadow: 0 0 18px rgba(53, 217, 255, 0.22);
-            transform: translateY(-1px);
+            box-shadow: none;
+            transform: none;
         }
 
         input, textarea, [data-baseweb="select"] {
-            border-radius: 10px !important;
+            border-radius: 9px !important;
         }
 
+        /* Video uploader */
         [data-testid="stFileUploader"] {
-            background: rgba(19, 32, 52, 0.65);
-            border: 1px dashed rgba(53, 217, 255, 0.45);
-            border-radius: 15px;
+            background: var(--aura-panel);
+            border: 1px dashed rgba(85, 200, 239, 0.4);
+            border-radius: 12px;
             padding: 12px;
         }
 
+        /* Tables and expanders */
         [data-testid="stDataFrame"],
         [data-testid="stTable"] {
             border: 1px solid var(--aura-border);
-            border-radius: 12px;
+            border-radius: 10px;
             overflow: hidden;
         }
 
         [data-testid="stExpander"] {
             border: 1px solid var(--aura-border);
-            border-radius: 12px;
-            background: rgba(17, 26, 43, 0.65);
+            border-radius: 10px;
+            background: var(--aura-panel);
         }
 
         [data-testid="stProgressBar"] > div > div {
-            background: linear-gradient(
-                90deg, var(--aura-cyan), var(--aura-purple)
-            );
+            background: var(--aura-cyan);
         }
 
+        /* HK AURA brand banner */
         .aura-brand {
             padding: 25px 24px;
-            margin-bottom: 22px;
+            margin-bottom: 20px;
             border: 1px solid var(--aura-border);
-            border-radius: 20px;
+            border-radius: 15px;
             background: linear-gradient(
                 115deg,
-                rgba(19, 49, 77, 0.94),
-                rgba(40, 30, 78, 0.90)
+                #142a42,
+                #17243b
             );
-            box-shadow: 0 12px 35px rgba(0, 0, 0, 0.22);
         }
 
         .aura-brand-name {
-            font-size: clamp(27px, 5vw, 42px);
+            font-size: clamp(27px, 5vw, 40px);
             font-weight: 800;
-            letter-spacing: 1px;
-            color: white;
+            letter-spacing: 0.5px;
+            color: #ffffff;
             margin: 0;
         }
 
@@ -154,39 +145,35 @@ def apply_theme():
         }
 
         .aura-tagline {
-            color: #c2d6ee;
+            color: #bdcce0;
             font-size: 14px;
             margin-top: 7px;
+            line-height: 1.6;
         }
 
         .aura-eyebrow {
             color: var(--aura-cyan);
-            font-size: 11px;
+            font-size: 10px;
             font-weight: 700;
-            letter-spacing: 2px;
+            letter-spacing: 1.8px;
             text-transform: uppercase;
-            margin-bottom: 8px;
+            margin-bottom: 9px;
         }
 
         .aura-divider {
             height: 1px;
-            background: linear-gradient(
-                90deg,
-                transparent,
-                rgba(53, 217, 255, 0.55),
-                transparent
-            );
-            margin: 18px 0;
+            background: var(--aura-border);
+            margin: 17px 0;
         }
 
         @media (max-width: 768px) {
             .aura-brand {
                 padding: 19px 16px;
-                border-radius: 15px;
+                border-radius: 12px;
             }
 
             [data-testid="stMetric"] {
-                padding: 12px;
+                padding: 11px;
             }
 
             section.main > div {
@@ -208,27 +195,31 @@ def apply_theme():
 
 
 def render_brand_header():
-    """Render the main HK AURA AI brand banner."""
+    """Render the HK AURA AI brand banner."""
 
     st.markdown(
         """
         <div class="aura-brand">
             <div class="aura-eyebrow">
-                AI POWERED VISUAL INTELLIGENCE
+                HK HYPERTECH · VISUAL INTELLIGENCE
             </div>
+
             <div class="aura-brand-name">
                 HK AURA <span>AI</span>
             </div>
+
             <div class="aura-tagline">
                 One Vision. One Intelligence.
             </div>
+
             <div class="aura-divider"></div>
+
             <div class="aura-tagline">
-                Intelligent video analysis · Visual search ·
-                AI-assisted insights
+                Intelligent Video Analysis · Semantic Search ·
+                AI-Assisted Insights
             </div>
         </div>
         """,
         unsafe_allow_html=True
     )
-  
+    
