@@ -225,8 +225,10 @@ async def root():
         "version": VERSION,
         "message": "AURA AI backend is running.",
         "documentation": "/docs",
-        }
-    @app.post("/search/semantic")
+    }
+
+
+@app.post("/search/semantic")
 async def semantic_search(request: SearchRequest):
     query = request.query.strip()
 
@@ -255,6 +257,7 @@ async def semantic_search(request: SearchRequest):
             detail=f"Semantic search failed: {str(error)}"
         )
 
+
 @app.get("/videos/{video_id}/frames/{image_file}")
 async def get_video_frame(video_id: str, image_file: str):
     video = get_video(video_id)
@@ -278,7 +281,10 @@ async def get_video_frame(video_id: str, image_file: str):
     frame_path = (frame_dir / image_file).resolve()
 
     if not frame_path.is_relative_to(frame_dir):
-        raise HTTPException(status_code=400, detail="Invalid frame path.")
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid frame path."
+        )
 
     if not frame_path.is_file():
         raise HTTPException(
@@ -287,4 +293,4 @@ async def get_video_frame(video_id: str, image_file: str):
         )
 
     return FileResponse(frame_path)
-    
+
