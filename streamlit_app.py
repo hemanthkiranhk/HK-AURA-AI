@@ -1113,6 +1113,7 @@ elif not SEMANTIC_AVAILABLE:
     )
 
 
+
 # ============================================================
 # VIDEO UPLOAD
 # ============================================================
@@ -1124,11 +1125,18 @@ st.caption(
 )
 
 uploaded_videos = st.file_uploader(
-    "Upload Video Files",
+    "Choose video files",
     type=SUPPORTED_VIDEO_TYPES,
     accept_multiple_files=True,
-    key="aura_video_uploader"
+    key="aura_video_uploader",
+    help="Select one or more supported video files."
 )
+
+if uploaded_videos:
+    st.success(
+        f"{len(uploaded_videos)} video file(s) selected."
+    )
+    
 
 
 # ============================================================
