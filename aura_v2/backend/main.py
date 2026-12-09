@@ -3,21 +3,19 @@ from pathlib import Path
 from uuid import uuid4
 import os
 
-from fastapi.responses import FileResponse
-from semantic_engine import search_visual_content
-
 from fastapi import FastAPI, UploadFile, File, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel
 
+from semantic_engine import search_visual_content
 from database import (
     save_video,
     list_videos,
     get_video,
     update_video_status,
 )
-
 from video_indexer import index_video
 from visual_search import search_indexed_frames
 
@@ -38,17 +36,23 @@ app = FastAPI(
     version=VERSION,
 )
 
-allowed_origins = os.getenv(
-    "AURA_ALLOWED_ORIGINS",
-    "http://localhost:3000"
-).split(",")
+# CORS CONFIGURATION
+allowed_origins = [
+    origin.strip().rstrip("/")
+    for origin in os.getenv(
+        "AURA_ALLOWED_ORIGINS",
+        "http://localhost:3000,https://hk-aura-ai-mq8u.netlify.app"
+    ).split(",")
+    if origin.strip()
+]
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[origin.strip() for origin in allowed_origins],
+    allow_origins=allowed_origins,
     allow_credentials=False,
-    allow_methods=["GET", "POST"],
-    allow_headers=["Content-Type"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+    expose_headers=["*"],
 )
 
 
@@ -134,6 +138,7 @@ async def upload_video(file: UploadFile = File(...)):
 @app.get("/videos")
 async def get_video_library():
     videos = list_videos()
+
     return {
         "videos": videos,
         "count": len(videos),
@@ -189,6 +194,7 @@ async def process_uploaded_video(video_id: str):
 
     except Exception:
         update_video_status(video_id, "failed")
+
         raise HTTPException(
             status_code=500,
             detail="Video indexing failed. Check backend logs."
@@ -215,16 +221,6 @@ async def search_videos(request: SearchRequest):
         "query": query,
         "count": len(results),
         "results": results,
-    }
-
-
-@app.get("/")
-async def root():
-    return {
-        "application": APP_NAME,
-        "version": VERSION,
-        "message": "AURA AI backend is running.",
-        "documentation": "/docs",
     }
 
 
@@ -270,14 +266,18 @@ async def get_video_frame(video_id: str, image_file: str):
 
     if (
         Path(image_file).name != image_file
-        or Path(image_file).suffix.lower() not in {".jpg", ".jpeg", ".png"}
+        or Path(image_file).suffix.lower()
+        not in {".jpg", ".jpeg", ".png"}
     ):
         raise HTTPException(
             status_code=400,
             detail="Invalid image filename."
         )
 
-    frame_dir = (BASE_DIR / "storage" / "frames" / video_id).resolve()
+    frame_dir = (
+        BASE_DIR / "storage" / "frames" / video_id
+    ).resolve()
+
     frame_path = (frame_dir / image_file).resolve()
 
     if not frame_path.is_relative_to(frame_dir):
@@ -294,3 +294,13 @@ async def get_video_frame(video_id: str, image_file: str):
 
     return FileResponse(frame_path)
 
+
+@app.get("/")
+async def root():
+    return {
+        "application": APP_NAME,
+        "version": VERSION,
+        "message": "AURA AI backend is running.",
+        "documentation": "/docs",
+        }
+    
