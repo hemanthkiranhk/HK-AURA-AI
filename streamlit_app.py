@@ -2408,26 +2408,24 @@ with dashboard_tabs[3]:
         )
 
         filtered_gallery = [
-
             item for item in detection_frames
-
             if (
                 selected_gallery_video == "All Videos"
                 or safe_text(item.get("video"))
                 == selected_gallery_video
             )
-
         ]
 
         st.write(
             f"{len(filtered_gallery)} annotated frame(s)"
         )
 
-                gallery_columns = st.columns(3)
+        gallery_columns = st.columns(3)
 
         for index, item in enumerate(
             filtered_gallery[:MAX_GALLERY_IMAGES]
         ):
+
             frame_image = item.get("image")
 
             if frame_image is None:
@@ -2478,11 +2476,12 @@ with dashboard_tabs[3]:
                     )
 
         if len(filtered_gallery) > MAX_GALLERY_IMAGES:
+
             st.caption(
                 f"Showing the first {MAX_GALLERY_IMAGES} "
                 "frames. Use the video filter to narrow "
                 "the gallery."
-            )
+        )
 
 # ============================================================
 # TAB 5 — COMPLETE FRAME LIBRARY
