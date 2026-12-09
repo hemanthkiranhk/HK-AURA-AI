@@ -2423,32 +2423,31 @@ with dashboard_tabs[3]:
             f"{len(filtered_gallery)} annotated frame(s)"
         )
 
-        gallery_columns = st.columns(3)
+                gallery_columns = st.columns(3)
 
-                for index, item in enumerate(
-    filtered_gallery[:MAX_GALLERY_IMAGES]
-):
-    frame_image = item.get("image")
+        for index, item in enumerate(
+            filtered_gallery[:MAX_GALLERY_IMAGES]
+        ):
+            frame_image = item.get("image")
 
-    if frame_image is None:
-        frame_image = item.get("frame")
+            if frame_image is None:
+                frame_image = item.get("frame")
 
-    if frame_image is None:
-        continue
+            if frame_image is None:
+                continue
 
-    if not safe_image(frame_image):
-        continue
+            if not safe_image(frame_image):
+                continue
 
-    with gallery_columns[index % 3]:
-        st.image(
-            cv2.cvtColor(
-                frame_image,
-                cv2.COLOR_BGR2RGB
-            ),
-            use_container_width=True
-        )
+            with gallery_columns[index % 3]:
 
-        
+                st.image(
+                    cv2.cvtColor(
+                        frame_image,
+                        cv2.COLOR_BGR2RGB
+                    ),
+                    use_container_width=True
+                )
 
                 st.caption(
                     safe_text(item.get("video"))
@@ -2459,23 +2458,18 @@ with dashboard_tabs[3]:
                 )
 
                 detected_names = [
-
                     safe_text(
                         obj.get("object")
                         or obj.get("label")
                         or obj.get("class_name")
                     )
-
                     for obj in safe_list(
                         item.get("objects")
                     )
-
                     if isinstance(obj, dict)
-
                 ]
 
                 if detected_names:
-
                     st.caption(
                         "Objects: "
                         + ", ".join(
@@ -2484,13 +2478,11 @@ with dashboard_tabs[3]:
                     )
 
         if len(filtered_gallery) > MAX_GALLERY_IMAGES:
-
             st.caption(
                 f"Showing the first {MAX_GALLERY_IMAGES} "
                 "frames. Use the video filter to narrow "
                 "the gallery."
             )
-
 
 # ============================================================
 # TAB 5 — COMPLETE FRAME LIBRARY
