@@ -16,23 +16,17 @@ from database import (
 )
 
 from video_indexer import index_video
+from visual_search import search_indexed_frames
 
-
-# ==========================================================
-# HK HYPERTECH — AURA AI 10.0
-# CENTRAL BACKEND SERVER
-# ==========================================================
 
 APP_NAME = "HK AURA AI"
 VERSION = "10.0"
 
 BASE_DIR = Path(__file__).resolve().parent
 VIDEO_DIR = BASE_DIR / "storage" / "videos"
-
 VIDEO_DIR.mkdir(parents=True, exist_ok=True)
 
 MAX_FILE_SIZE = 200 * 1024 * 1024
-
 ALLOWED_EXTENSIONS = {".mp4", ".mov", ".avi"}
 
 app = FastAPI(
@@ -55,17 +49,9 @@ app.add_middleware(
 )
 
 
-# ==========================================================
-# DATA MODELS
-# ==========================================================
-
 class SearchRequest(BaseModel):
     query: str
 
-
-# ==========================================================
-# HEALTH CHECK
-# ==========================================================
 
 @app.get("/health")
 async def health_check():
@@ -76,13 +62,8 @@ async def health_check():
     }
 
 
-# ==========================================================
-# VIDEO UPLOAD
-# ==========================================================
-
 @app.post("/videos/upload")
 async def upload_video(file: UploadFile = File(...)):
-
     original_name = Path(
         (file.filename or "video").replace("\\", "/")
     ).name
@@ -97,7 +78,6 @@ async def upload_video(file: UploadFile = File(...)):
 
     video_id = str(uuid4())
     destination = VIDEO_DIR / f"{video_id}{extension}"
-
     total_size = 0
 
     try:
@@ -148,15 +128,9 @@ async def upload_video(file: UploadFile = File(...)):
     }
 
 
-# ==========================================================
-# VIDEO LIBRARY
-# ==========================================================
-
 @app.get("/videos")
 async def get_video_library():
-
     videos = list_videos()
-
     return {
         "videos": videos,
         "count": len(videos),
@@ -165,7 +139,6 @@ async def get_video_library():
 
 @app.get("/videos/{video_id}")
 async def get_video_details(video_id: str):
-
     video = get_video(video_id)
 
     if video is None:
@@ -177,13 +150,8 @@ async def get_video_details(video_id: str):
     return video
 
 
-# ==========================================================
-# VIDEO PROCESSING
-# ==========================================================
-
 @app.post("/videos/{video_id}/process")
 async def process_uploaded_video(video_id: str):
-
     video = get_video(video_id)
 
     if video is None:
@@ -218,20 +186,14 @@ async def process_uploaded_video(video_id: str):
 
     except Exception:
         update_video_status(video_id, "failed")
-
         raise HTTPException(
             status_code=500,
-            detail="Video indexing failed. Check the backend logs."
+            detail="Video indexing failed. Check backend logs."
         )
 
 
-# ==========================================================
-# NATURAL LANGUAGE SEARCH
-# ==========================================================
-
 @app.post("/search")
 async def search_videos(request: SearchRequest):
-
     query = request.query.strip()
 
     if not query:
@@ -240,13 +202,18 @@ async def search_videos(request: SearchRequest):
             detail="Search query cannot be empty."
         )
 
-    # Semantic retrieval will be connected in a later step.
-    return []
+    results = await run_in_threadpool(
+        search_indexed_frames,
+        query,
+        30
+    )
 
+    return {
+        "query": query,
+        "count": len(results),
+        "results": results,
+    }
 
-# ==========================================================
-# ROOT
-# ==========================================================
 
 @app.get("/")
 async def root():
@@ -255,5 +222,5 @@ async def root():
         "version": VERSION,
         "message": "AURA AI backend is running.",
         "documentation": "/docs",
-    }
-        
+        }
+    
