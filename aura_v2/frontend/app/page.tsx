@@ -3,6 +3,7 @@
 "use client";
 import { AURA_CONFIG } from "../lib/config";
 import { useState } from "react";
+import VideoLibrary from "../components/video-library";
 import {
   Activity,
   BrainCircuit,
