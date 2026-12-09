@@ -307,7 +307,7 @@ export default function Home() {
           borderTop: "1px solid var(--border)",
           fontSize: 11,
         }}>
-          HK HYPERTECH © 2026 — AURA AI 10.0
+          HK HYPERTECH © 2026 — AURA AI 10.0 | Frontend Build
           <br />
           Analyse only footage you are authorized to use.
         </footer>
