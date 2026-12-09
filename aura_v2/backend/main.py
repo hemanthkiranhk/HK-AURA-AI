@@ -1,10 +1,22 @@
+
 from pathlib import Path
 from uuid import uuid4
 import os
 
 from fastapi import FastAPI, UploadFile, File, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel
+
+from database import (
+    save_video,
+    list_videos,
+    get_video,
+    update_video_status,
+)
+
+from video_indexer import index_video
+
 
 # ==========================================================
 # HK HYPERTECH — AURA AI 10.0
@@ -21,20 +33,14 @@ VIDEO_DIR.mkdir(parents=True, exist_ok=True)
 
 MAX_FILE_SIZE = 200 * 1024 * 1024
 
-ALLOWED_EXTENSIONS = {
-    ".mp4",
-    ".mov",
-    ".avi",
-}
+ALLOWED_EXTENSIONS = {".mp4", ".mov", ".avi"}
 
 app = FastAPI(
     title=APP_NAME,
-    description="AURA AI visual intelligence API",
+    description="AURA AI Visual Intelligence API",
     version=VERSION,
 )
 
-# Local development only.
-# Configure your actual frontend origin before deployment.
 allowed_origins = os.getenv(
     "AURA_ALLOWED_ORIGINS",
     "http://localhost:3000"
@@ -77,7 +83,10 @@ async def health_check():
 @app.post("/videos/upload")
 async def upload_video(file: UploadFile = File(...)):
 
-    original_name = Path(file.filename or "video").name
+    original_name = Path(
+        (file.filename or "video").replace("\\", "/")
+    ).name
+
     extension = Path(original_name).suffix.lower()
 
     if extension not in ALLOWED_EXTENSIONS:
@@ -93,7 +102,6 @@ async def upload_video(file: UploadFile = File(...)):
 
     try:
         with destination.open("wb") as output:
-
             while True:
                 chunk = await file.read(1024 * 1024)
 
@@ -110,16 +118,22 @@ async def upload_video(file: UploadFile = File(...)):
 
                 output.write(chunk)
 
+        save_video(
+            video_id=video_id,
+            filename=original_name,
+            storage_path=destination,
+            size_bytes=total_size,
+        )
+
     except HTTPException:
         destination.unlink(missing_ok=True)
         raise
 
     except Exception:
         destination.unlink(missing_ok=True)
-
         raise HTTPException(
             status_code=500,
-            detail="Video upload failed."
+            detail="Video upload or registry operation failed."
         )
 
     finally:
@@ -130,8 +144,85 @@ async def upload_video(file: UploadFile = File(...)):
         "filename": original_name,
         "status": "uploaded",
         "size_bytes": total_size,
-        "message": "Video received. Analysis is not yet enabled."
+        "message": "Video saved in the AURA AI registry."
     }
+
+
+# ==========================================================
+# VIDEO LIBRARY
+# ==========================================================
+
+@app.get("/videos")
+async def get_video_library():
+
+    videos = list_videos()
+
+    return {
+        "videos": videos,
+        "count": len(videos),
+    }
+
+
+@app.get("/videos/{video_id}")
+async def get_video_details(video_id: str):
+
+    video = get_video(video_id)
+
+    if video is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Video not found."
+        )
+
+    return video
+
+
+# ==========================================================
+# VIDEO PROCESSING
+# ==========================================================
+
+@app.post("/videos/{video_id}/process")
+async def process_uploaded_video(video_id: str):
+
+    video = get_video(video_id)
+
+    if video is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Video not found."
+        )
+
+    video_path = Path(video["storage_path"])
+
+    if not video_path.is_file():
+        raise HTTPException(
+            status_code=404,
+            detail="Stored video file is missing."
+        )
+
+    update_video_status(video_id, "processing")
+
+    try:
+        result = await run_in_threadpool(
+            index_video,
+            video_id,
+            str(video_path),
+        )
+
+        update_video_status(video_id, "indexed")
+
+        return {
+            "message": "Video indexing completed.",
+            "result": result,
+        }
+
+    except Exception:
+        update_video_status(video_id, "failed")
+
+        raise HTTPException(
+            status_code=500,
+            detail="Video indexing failed. Check the backend logs."
+        )
 
 
 # ==========================================================
@@ -149,7 +240,7 @@ async def search_videos(request: SearchRequest):
             detail="Search query cannot be empty."
         )
 
-    # Semantic video indexing will be connected later.
+    # Semantic retrieval will be connected in a later step.
     return []
 
 
@@ -165,3 +256,4 @@ async def root():
         "message": "AURA AI backend is running.",
         "documentation": "/docs",
     }
+        
