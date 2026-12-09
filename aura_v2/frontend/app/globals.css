@@ -1,0 +1,74 @@
+
+@import "tailwindcss";
+
+:root {
+  --background: #090d18;
+  --foreground: #f5f5ff;
+  --border: rgba(255, 255, 255, 0.12);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+  background: var(--background);
+  color: var(--foreground);
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+button,
+input {
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+.aura-shell {
+  display: flex;
+  min-height: 100vh;
+  background: #090d18;
+}
+
+.aura-sidebar {
+  width: 260px;
+  flex-shrink: 0;
+  padding: 30px 20px;
+  background: #0e1424;
+  border-right: 1px solid var(--border);
+}
+
+.aura-main {
+  flex: 1;
+  min-width: 0;
+  padding: 38px;
+}
+
+.aura-muted {
+  color: #9ba6bd;
+}
+
+.aura-card {
+  padding: 22px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: #111a2d;
+}
+
+@media (max-width: 760px) {
+  .aura-main {
+    padding: 20px;
+  }
+
+  .aura-sidebar {
+    position: fixed;
+    z-index: 10;
+    height: 100vh;
+    overflow-y: auto;
+  }
+}
