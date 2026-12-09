@@ -3,6 +3,7 @@ from pathlib import Path
 from uuid import uuid4
 import os
 
+from fastapi.responses import FileResponse
 from semantic_engine import search_visual_content
 
 from fastapi import FastAPI, UploadFile, File, HTTPException
@@ -253,4 +254,37 @@ async def semantic_search(request: SearchRequest):
             status_code=500,
             detail=f"Semantic search failed: {str(error)}"
         )
+
+@app.get("/videos/{video_id}/frames/{image_file}")
+async def get_video_frame(video_id: str, image_file: str):
+    video = get_video(video_id)
+
+    if not video:
+        raise HTTPException(
+            status_code=404,
+            detail="Video not found."
+        )
+
+    if (
+        Path(image_file).name != image_file
+        or Path(image_file).suffix.lower() not in {".jpg", ".jpeg", ".png"}
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid image filename."
+        )
+
+    frame_dir = (BASE_DIR / "storage" / "frames" / video_id).resolve()
+    frame_path = (frame_dir / image_file).resolve()
+
+    if not frame_path.is_relative_to(frame_dir):
+        raise HTTPException(status_code=400, detail="Invalid frame path.")
+
+    if not frame_path.is_file():
+        raise HTTPException(
+            status_code=404,
+            detail="Frame image not found."
+        )
+
+    return FileResponse(frame_path)
     
