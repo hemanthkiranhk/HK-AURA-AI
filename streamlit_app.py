@@ -1219,7 +1219,28 @@ ANALYSIS_AVAILABLE = (
     AI_AVAILABLE or SEMANTIC_AVAILABLE
 )
 
+st.markdown(
+    """
+    <style>
+    div[data-testid="stFileUploader"] {
+        position: relative !important;
+        z-index: 10 !important;
+        pointer-events: auto !important;
+    }
 
+    div[data-testid="stFileUploader"] * {
+        pointer-events: auto !important;
+    }
+
+    div[data-testid="stFileUploaderDropzone"] {
+        position: relative !important;
+        z-index: 11 !important;
+        pointer-events: auto !important;
+    }
+    </style>
+    """,
+    unsafe_allow_html=True
+)
 # ============================================================
 # VIDEO PROCESSING BUTTON
 # ============================================================
