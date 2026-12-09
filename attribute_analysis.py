@@ -197,7 +197,6 @@ def analyze_attributes(
         ],
     }
 
-
 def attribute_engine_status():
 
     return {
@@ -206,5 +205,11 @@ def attribute_engine_status():
         "color_estimation": cv2 is not None,
         "trained_clothing_classifier": False,
         "accessory_recognition": False,
-  }
-  
+        "status": "available_with_limitations",
+        "limitations": [
+            "Dominant color is an estimate.",
+            "Clothing type is not independently verified.",
+            "Accessory recognition is not implemented."
+        ]
+    }
+
