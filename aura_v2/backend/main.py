@@ -3,6 +3,8 @@ from pathlib import Path
 from uuid import uuid4
 import os
 
+from semantic_engine import search_visual_content
+
 from fastapi import FastAPI, UploadFile, File, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.concurrency import run_in_threadpool
@@ -223,4 +225,32 @@ async def root():
         "message": "AURA AI backend is running.",
         "documentation": "/docs",
         }
+    @app.post("/search/semantic")
+async def semantic_search(request: SearchRequest):
+    query = request.query.strip()
+
+    if not query:
+        raise HTTPException(
+            status_code=400,
+            detail="Search query cannot be empty."
+        )
+
+    try:
+        results = await run_in_threadpool(
+            search_visual_content,
+            query,
+            20
+        )
+
+        return {
+            "query": query,
+            "count": len(results),
+            "results": results
+        }
+
+    except Exception as error:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Semantic search failed: {str(error)}"
+        )
     
