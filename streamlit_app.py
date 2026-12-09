@@ -1191,10 +1191,10 @@ if analyse_button:
                 frame_number
             ):
 
-                nonlocal readable_frames
-                nonlocal detection_count
-                nonlocal detection_errors
-                nonlocal total_processed_frames
+                global readable_frames
+                global detection_count
+                global detection_errors
+                global total_processed_frames
 
                 if not safe_image(frame):
                     return
