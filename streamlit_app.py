@@ -2543,6 +2543,7 @@ with dashboard_tabs[2]:
         )
 
 
+
 # ============================================================
 # TAB 4 — ANNOTATED FRAME GALLERY
 # ============================================================
@@ -2596,11 +2597,11 @@ with dashboard_tabs[3]:
 
             frame_image = item.get("image")
 
-if frame_image is None:
-    frame_image = item.get("frame")
+            if frame_image is None:
+                frame_image = item.get("frame")
 
-if not safe_image(frame_image):
-    continue
+            if not safe_image(frame_image):
+                continue
 
             with gallery_columns[index % 3]:
 
@@ -2646,8 +2647,7 @@ if not safe_image(frame_image):
                 f"Showing the first {MAX_GALLERY_IMAGES} "
                 "frames. Use the video filter to narrow "
                 "the gallery."
-        )
-
+            )
 # ============================================================
 # TAB 5 — COMPLETE FRAME LIBRARY
 # ============================================================
