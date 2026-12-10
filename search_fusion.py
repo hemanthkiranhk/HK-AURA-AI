@@ -114,16 +114,22 @@ def fuse_candidate(
         )
 
     if required_set and required_set <= confirmed_set:
-        status = "verified_conditions"
+    status = "verified_conditions"
 
-    elif confirmed_set:
-        status = "partial_evidence"
+elif confirmed_set:
+    status = "partial_evidence"
 
-    elif "semantic" in evidence:
-        status = "semantic_candidate"
+elif any(
+    key != "semantic"
+    for key in evidence
+):
+    status = "evidence_checked"
 
-    else:
-        status = "insufficient_evidence"
+elif "semantic" in evidence:
+    status = "semantic_candidate"
+
+else:
+    status = "insufficient_evidence"
 
     result = dict(candidate)
 
