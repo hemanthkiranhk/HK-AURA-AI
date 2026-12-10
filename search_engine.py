@@ -2055,10 +2055,10 @@ def unified_visual_search(
         # ----------------------------------------------------
 
         if (
-            require_standing is True
-            and posture_verified is not True
-        ):
-            continue
+    require_standing is True
+    and _is_definitely_not_standing(posture_report)
+):
+    continue
 
         # ----------------------------------------------------
         # RESULT ASSEMBLY
