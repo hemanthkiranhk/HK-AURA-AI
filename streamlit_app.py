@@ -1204,25 +1204,308 @@ def store_semantic_frame(
     return True
 
 
+
 # ============================================================
-# 14. VIDEO ANALYSIS ENGINE
+# 14. VIDEO ANALYSIS ENGINE — AURA V2
 # ============================================================
 
-ANALYSIS_AVAILABLE = (
-    AI_AVAILABLE
-    or SEMANTIC_MODULE_AVAILABLE
+import os
+import cv2
+import tempfile
+import logging
+from datetime import datetime
+
+logger = logging.getLogger(__name__)
+
+SUPPORTED_AURA_VIDEO_TYPES = [
+    "mp4", "mov", "avi"
+]
+
+MAX_AURA_VIDEO_SIZE_MB = 200
+
+# Keep compatibility with existing settings.
+
+try:
+    sample_rate = max(
+        0.1,
+        float(sample_rate)
+    )
+except (NameError, TypeError, ValueError):
+    sample_rate = 1.0
+
+try:
+    max_frames_per_video = max(
+        1,
+        int(max_frames_per_video)
+    )
+except (NameError, TypeError, ValueError):
+    max_frames_per_video = 300
+
+try:
+    confidence = float(confidence)
+except (NameError, TypeError, ValueError):
+    confidence = 0.35
+
+
+# ------------------------------------------------------------
+# HELPER FUNCTIONS
+# ------------------------------------------------------------
+
+def aura_safe_text(value):
+    try:
+        return str(value)
+    except Exception:
+        return "Unknown"
+
+
+def aura_safe_float(value, default=0.0):
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def aura_safe_image(frame):
+    return (
+        frame is not None
+        and hasattr(frame, "shape")
+        and len(frame.shape) >= 2
+        and frame.size > 0
+    )
+
+
+def aura_extract_metadata(capture):
+    fps = aura_safe_float(
+        capture.get(cv2.CAP_PROP_FPS),
+        0
+    )
+
+    total_frames = int(
+        capture.get(cv2.CAP_PROP_FRAME_COUNT)
+    )
+
+    if fps <= 0:
+        fps = 25.0
+
+    duration = (
+        total_frames / fps
+        if total_frames > 0
+        else 0
+    )
+
+    return {
+        "fps": fps,
+        "total_frames": total_frames,
+        "duration": duration
+    }
+
+
+def aura_resize_frame(frame):
+    try:
+        if "resize_frame" in globals():
+            resized = resize_frame(frame)
+
+            if aura_safe_image(resized):
+                return resized
+
+        height, width = frame.shape[:2]
+
+        maximum_dimension = 1280
+
+        scale = min(
+            1.0,
+            maximum_dimension / max(
+                height,
+                width
+            )
+        )
+
+        if scale < 1.0:
+            frame = cv2.resize(
+                frame,
+                (
+                    int(width * scale),
+                    int(height * scale)
+                ),
+                interpolation=cv2.INTER_AREA
+            )
+
+        return frame
+
+    except Exception:
+        logger.exception("Frame resize failed")
+        return None
+
+
+def aura_store_semantic_frame(
+    destination,
+    video_name,
+    timestamp,
+    frame_number,
+    frame
+):
+
+    if not aura_safe_image(frame):
+        return
+
+    destination.append({
+
+        "video": video_name,
+
+        "video_name": video_name,
+
+        "timestamp": float(timestamp),
+
+        "frame_index": int(frame_number),
+
+        "frame_number": int(frame_number),
+
+        "frame": frame.copy(),
+
+        "image": frame.copy()
+
+    })
+
+
+def aura_annotate_frame(frame, detections):
+
+    try:
+        if "annotate_frame" in globals():
+            result = annotate_frame(
+                frame.copy(),
+                detections
+            )
+
+            if aura_safe_image(result):
+                return result
+
+    except Exception:
+        logger.exception("Annotation failed")
+
+    return frame.copy()
+
+
+def aura_detect_objects(frame, confidence_value):
+
+    try:
+        if globals().get("AI_AVAILABLE", False):
+
+            detector = globals().get(
+                "detect_frame_objects"
+            )
+
+            if callable(detector):
+
+                result = detector(
+                    frame,
+                    confidence_value
+                )
+
+                if (
+                    isinstance(result, tuple)
+                    and len(result) == 3
+                ):
+
+                    detections, success, error = result
+
+                    if not isinstance(detections, list):
+                        detections = []
+
+                    return (
+                        detections,
+                        bool(success),
+                        error
+                    )
+
+    except Exception as error:
+        logger.exception("Object detection failed")
+
+        return [], False, aura_safe_text(error)
+
+    return [], False, "Object detection unavailable"
+
+
+# ------------------------------------------------------------
+# VALIDATE UPLOADED VIDEOS
+# ------------------------------------------------------------
+
+uploaded_videos = (
+    uploaded_videos
+    if isinstance(uploaded_videos, list)
+    else []
 )
 
-analyse_button = st.button(
-    "Continue to AURA",
-    type="primary",
-    use_container_width=True,
-    disabled=(
-        not uploaded_videos
-        or not ANALYSIS_AVAILABLE
-    ),
-    key="aura_start_processing"
+valid_videos = []
+
+for video in uploaded_videos:
+
+    if video is None:
+        continue
+
+    filename = aura_safe_text(
+        getattr(video, "name", "")
     )
+
+    extension = os.path.splitext(
+        filename
+    )[1].lower()
+
+    if extension not in [
+        ".mp4", ".mov", ".avi"
+    ]:
+        st.warning(
+            f"Unsupported video: {filename}"
+        )
+        continue
+
+    file_size = getattr(
+        video,
+        "size",
+        0
+    )
+
+    if file_size <= 0:
+        st.warning(
+            f"Empty video: {filename}"
+        )
+        continue
+
+    if file_size > MAX_AURA_VIDEO_SIZE_MB * 1024 * 1024:
+        st.warning(
+            f"Video exceeds the "
+            f"{MAX_AURA_VIDEO_SIZE_MB} MB limit: "
+            f"{filename}"
+        )
+        continue
+
+    valid_videos.append(video)
+
+
+uploaded_videos = valid_videos
+
+
+# ------------------------------------------------------------
+# ANALYSE BUTTON
+# ------------------------------------------------------------
+
+analyse_button = st.button(
+
+    "Analyse Uploaded Videos",
+
+    type="primary",
+
+    use_container_width=True,
+
+    disabled=not bool(uploaded_videos),
+
+    key="aura_start_processing"
+
+)
+
+
+# ============================================================
+# 15. VIDEO PROCESSING
+# ============================================================
 
 if analyse_button:
 
@@ -1258,11 +1541,8 @@ if analyse_button:
         uploaded_videos
     ):
 
-        video_name = uploaded_video.name
-
-        status_box.info(
-            f"Preparing {video_name} "
-            f"({video_index + 1}/{total_videos})"
+        video_name = aura_safe_text(
+            uploaded_video.name
         )
 
         temporary_path = None
@@ -1275,15 +1555,14 @@ if analyse_button:
 
         detection_errors = 0
 
-        video_error = None
-
         metadata = {}
 
         try:
 
-            # --------------------------------------------
-            # CREATE TEMPORARY FILE
-            # --------------------------------------------
+            status_box.info(
+                f"Processing {video_name} "
+                f"({video_index + 1}/{total_videos})"
+            )
 
             extension = (
                 os.path.splitext(video_name)[1]
@@ -1296,14 +1575,10 @@ if analyse_button:
             ) as temp_file:
 
                 temp_file.write(
-                    uploaded_video.getbuffer()
+                    uploaded_video.getvalue()
                 )
 
                 temporary_path = temp_file.name
-
-            # --------------------------------------------
-            # OPEN VIDEO
-            # --------------------------------------------
 
             capture = cv2.VideoCapture(
                 temporary_path
@@ -1315,17 +1590,13 @@ if analyse_button:
                     "OpenCV could not open this video."
                 )
 
-            metadata = extract_video_metadata(
+            metadata = aura_extract_metadata(
                 capture
             )
 
             fps = metadata["fps"]
 
             source_frames = metadata["total_frames"]
-
-            # --------------------------------------------
-            # DETERMINE SAMPLING POSITIONS
-            # --------------------------------------------
 
             interval = max(
                 1,
@@ -1344,30 +1615,26 @@ if analyse_button:
 
             else:
 
-                # Some video containers do not report
-                # their total frame count correctly.
-                # Use sequential reading as a fallback.
-
                 frame_positions = None
 
-            # --------------------------------------------
-            # FRAME READER
-            # --------------------------------------------
+            # ------------------------------------------------
+            # PROCESS ONE FRAME
+            # ------------------------------------------------
 
             def process_one_frame(
                 frame,
                 frame_number
             ):
 
-                global readable_frames
-                global detection_count
-                global detection_errors
-                global total_processed_frames
+                nonlocal readable_frames
+                nonlocal detection_count
+                nonlocal detection_errors
+                nonlocal total_processed_frames
 
-                if not safe_image(frame):
+                if not aura_safe_image(frame):
                     return
 
-                processed_frame = resize_frame(
+                processed_frame = aura_resize_frame(
                     frame
                 )
 
@@ -1378,9 +1645,7 @@ if analyse_button:
                     frame_number / fps
                 )
 
-                # Store every valid frame for semantic search.
-
-                store_semantic_frame(
+                aura_store_semantic_frame(
                     all_semantic_frames,
                     video_name,
                     timestamp,
@@ -1392,43 +1657,23 @@ if analyse_button:
 
                 total_processed_frames += 1
 
-                # ----------------------------------------
-                # OBJECT DETECTION
-                # ----------------------------------------
-
-                detections = []
-
-                detection_success = False
-
-                detection_error = None
-
-                if AI_AVAILABLE:
-
-                    (
-                        detections,
-                        detection_success,
-                        detection_error
-                    ) = detect_frame_objects(
+                detections, detection_success, detection_error = (
+                    aura_detect_objects(
                         processed_frame,
                         confidence
                     )
+                )
 
-                    if not detection_success:
+                if (
+                    globals().get("AI_AVAILABLE", False)
+                    and not detection_success
+                ):
+                    detection_errors += 1
 
-                        detection_errors += 1
-
-                # ----------------------------------------
-                # ANNOTATION
-                # ----------------------------------------
-
-                annotated = annotate_frame(
+                annotated = aura_annotate_frame(
                     processed_frame,
                     detections
                 )
-
-                # ----------------------------------------
-                # SAVE DETECTION RECORDS
-                # ----------------------------------------
 
                 for item in detections:
 
@@ -1444,7 +1689,7 @@ if analyse_button:
                     if not label:
                         continue
 
-                    score = safe_float(
+                    score = aura_safe_float(
                         item.get("confidence")
                     )
 
@@ -1459,17 +1704,13 @@ if analyse_button:
 
                         "Frame": frame_number,
 
-                        "Object": safe_text(label),
+                        "Object": aura_safe_text(label),
 
                         "Confidence": score
 
                     })
 
                     detection_count += 1
-
-                # ----------------------------------------
-                # SAVE DETECTION FRAME
-                # ----------------------------------------
 
                 if detections:
 
@@ -1487,15 +1728,13 @@ if analyse_button:
 
                         "objects": detections,
 
-                        "detection_success": (
-                            detection_success
-                        )
+                        "detection_success": detection_success
 
                     })
 
-            # --------------------------------------------
-            # READ SELECTED FRAMES
-            # --------------------------------------------
+            # ------------------------------------------------
+            # READ VIDEO FRAMES
+            # ------------------------------------------------
 
             if frame_positions is not None:
 
@@ -1536,15 +1775,12 @@ if analyse_button:
                     )
 
                     status_box.write(
-                        f"Processing {video_name}: "
+                        f"{video_name}: "
                         f"{sample_index + 1}/"
-                        f"{len(frame_positions)}"
+                        f"{len(frame_positions)} frames"
                     )
 
             else:
-
-                # Sequential fallback for unreliable
-                # frame-count metadata.
 
                 capture.set(
                     cv2.CAP_PROP_POS_FRAMES,
@@ -1583,9 +1819,9 @@ if analyse_button:
 
                     frame_number += 1
 
-            # --------------------------------------------
-            # VIDEO COMPLETION
-            # --------------------------------------------
+            # ------------------------------------------------
+            # VIDEO REPORT
+            # ------------------------------------------------
 
             if readable_frames > 0:
 
@@ -1626,8 +1862,6 @@ if analyse_button:
 
             failed_videos += 1
 
-            video_error = safe_text(error)
-
             logger.exception(
                 "Video analysis failed: %s",
                 video_name
@@ -1653,14 +1887,13 @@ if analyse_button:
 
                 "Detection Errors": detection_errors,
 
-                "Status": "Failed: " + video_error
+                "Status": "Failed: " + aura_safe_text(error)
 
             })
 
         finally:
 
             if capture is not None:
-
                 capture.release()
 
             if (
@@ -1677,8 +1910,9 @@ if analyse_button:
                         "Temporary file cleanup failed."
                     )
 
+
     # ========================================================
-    # 15. SAVE RESULTS TO SESSION
+    # 16. SAVE RESULTS TO SESSION
     # ========================================================
 
     st.session_state["aura_rows"] = all_rows
@@ -1725,9 +1959,9 @@ if analyse_button:
 
     }
 
-    # ========================================================
-    # 16. PROCESSING COMPLETION
-    # ========================================================
+    # --------------------------------------------------------
+    # COMPLETION
+    # --------------------------------------------------------
 
     progress_bar.progress(1.0)
 
@@ -1747,17 +1981,17 @@ if analyse_button:
             "No videos were processed successfully."
         )
 
-    if not AI_AVAILABLE:
+    if not globals().get("AI_AVAILABLE", False):
 
         st.info(
-            "Frames were extracted for semantic search. "
-            "Object detection was unavailable."
+            "Frames were extracted. "
+            "Object detection is unavailable."
         )
 
     st.info(
-        f"Extracted {len(all_semantic_frames)} searchable "
-        f"frames and recorded {len(all_rows)} "
-        "object observations."
+        f"Extracted {len(all_semantic_frames)} "
+        f"searchable frames and recorded "
+        f"{len(all_rows)} object observations."
     )
 
     if total_detection_errors:
@@ -1771,11 +2005,15 @@ if analyse_button:
 
 # ============================================================
 # 17. ANALYSIS SUMMARY
-# =========================================================
+# ============================================================
 
-analysis_meta = safe_dict(
-    st.session_state.get("analysis_meta")
+analysis_meta = st.session_state.get(
+    "analysis_meta",
+    {}
 )
+
+if not isinstance(analysis_meta, dict):
+    analysis_meta = {}
 
 if analysis_meta:
 
@@ -1783,7 +2021,9 @@ if analysis_meta:
 
     st.header("Video Analysis Summary")
 
-    summary1, summary2, summary3, summary4 = st.columns(4)
+    summary1, summary2, summary3, summary4 = (
+        st.columns(4)
+    )
 
     with summary1:
 
@@ -1825,13 +2065,16 @@ if analysis_meta:
             )
         )
 
-    video_reports = safe_list(
-        analysis_meta.get("video_reports")
+    video_reports = analysis_meta.get(
+        "video_reports",
+        []
     )
 
-    if video_reports:
+    if isinstance(video_reports, list) and video_reports:
 
-        st.subheader("Video Processing Report")
+        st.subheader(
+            "Video Processing Report"
+        )
 
         st.dataframe(
             pd.DataFrame(video_reports),
@@ -1842,7 +2085,11 @@ if analysis_meta:
     st.caption(
         "A frame can be searchable even when the "
         "object detector finds no objects."
-    )
+                        )
+    
+
+
+
 
 
 # ============================================================
