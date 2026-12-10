@@ -858,13 +858,12 @@ with st.sidebar:
                 HK HYPERTECH | VERSION 10.0
             </div>
 
+
 # ============================================================
 # 10. SIDEBAR SYSTEM MONITOR
 # ============================================================
 
 with st.sidebar:
-
-    # SYSTEM MONITOR
 
     st.markdown(
         """
@@ -877,6 +876,7 @@ with st.sidebar:
             ">
                 AURA CONTROL
             </div>
+
             <div style="
                 color:#8197B4;
                 font-size:11px;
@@ -912,17 +912,17 @@ with st.sidebar:
 
     st.metric(
         "Object Observations",
-        len(st.session_state["aura_rows"])
+        len(st.session_state.get("aura_rows", []))
     )
 
     st.metric(
         "Searchable Frames",
-        len(st.session_state["semantic_frames"])
+        len(st.session_state.get("semantic_frames", []))
     )
 
     st.metric(
         "Search Results",
-        len(st.session_state["semantic_search_results"])
+        len(st.session_state.get("semantic_search_results", []))
     )
 
     st.divider()
@@ -933,8 +933,6 @@ with st.sidebar:
     )
 
     st.divider()
-
-    # SINGLE BRANDING SECTION AT THE BOTTOM
 
     st.markdown(
         """
@@ -975,6 +973,7 @@ with st.sidebar:
         """,
         unsafe_allow_html=True
 )
+
 # ============================================================
 # 11. MAIN VIDEO UPLOAD
 # ============================================================
