@@ -1625,11 +1625,13 @@ if analyse_button:
                 frame,
                 frame_number
             ):
+                global readable_frames
+                global detection_count
+                global detection_errors
+                global total_processed_frames
 
-                nonlocal readable_frames
-                nonlocal detection_count
-                nonlocal detection_errors
-                nonlocal total_processed_frames
+
+
 
                 if not aura_safe_image(frame):
                     return
