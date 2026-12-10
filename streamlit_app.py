@@ -3689,14 +3689,12 @@ def prepare_assistant_frames(maximum=100):
     return frames[:maximum]
 
 
+
 def call_aura_assistant(question, frames):
 
-    assistant_function = globals().get(
-        "ask_aura"
-    )
+    assistant_function = globals().get("ask_aura")
 
     if not callable(assistant_function):
-
         raise RuntimeError(
             "AURA Assistant function is unavailable."
         )
@@ -3704,106 +3702,46 @@ def call_aura_assistant(question, frames):
     import inspect
 
     try:
+        signature = inspect.signature(assistant_function)
 
-        signature = inspect.signature(
-            assistant_function
-        )
-
-        parameters = signature.parameters
-
-        accepts_kwargs = any(
-            parameter.kind
-            == inspect.Parameter.VAR_KEYWORD
-
-            for parameter in parameters.values()
-        )
-
-        frame_parameter = None
-
-        for candidate in (
-            "frames",
-            "video_frames",
-            "images",
-            "context_frames"
-        ):
-
-            if candidate in parameters:
-
-                frame_parameter = candidate
-                break
-
-        kwargs = {}
-
-        if frame_parameter:
-
-            kwargs[frame_parameter] = frames
-
-        elif accepts_kwargs:
-
-            kwargs["frames"] = frames
-
-        return assistant_function(
-            question,
-            **kwargs
-        )
-
-    except (ValueError, TypeError) as signature_error:
-
-        # Fallback for functions whose signatures
-        # cannot be inspected.
-
+    except (ValueError, TypeError) as error:
         logger.warning(
-            "Assistant signature fallback: %s",
-            signature_error
+            "Assistant signature unavailable: %s",
+            error
         )
-
         return assistant_function(question)
 
+    parameters = signature.parameters
 
-def render_assistant_response(response):
+    accepts_kwargs = any(
+        parameter.kind == inspect.Parameter.VAR_KEYWORD
+        for parameter in parameters.values()
+    )
 
-    if response is None:
-
-        st.warning(
-            "The assistant did not return a response."
-        )
-
-        return
-
-    if isinstance(response, str):
-
-        st.markdown(response)
-
-        return
-
-    if isinstance(response, dict):
-
-        answer = (
-            response.get("answer")
-            or response.get("response")
-            or response.get("message")
-            or response.get("text")
-        )
-
-        if answer:
-
-            st.markdown(
-                safe_text(answer)
+    frame_parameter = next(
+        (
+            candidate
+            for candidate in (
+                "frames",
+                "video_frames",
+                "images",
+                "context_frames"
             )
+            if candidate in parameters
+        ),
+        None
+    )
 
-        else:
+    kwargs = {}
 
-            st.write(
-                "Assistant analysis:"
-            )
+    if frame_parameter:
+        kwargs[frame_parameter] = frames
 
-            st.json(
-                safe_dict(response)
-            )
+    elif accepts_kwargs:
+        kwargs["frames"] = frames
 
-        return
-
-    st.write(response)
+    return assistant_function(question, **kwargs)
+    
 
 
 # ============================================================
@@ -4312,6 +4250,466 @@ st.caption(
 # END OF PART 5 OF 5
 # END OF HK AURA AI STREAMLIT APPLICATION
 # ============================================================
+# ============================================================
+# 29. HK AURA AI — FEATURE HEALTH CHECK
+# ============================================================
 
+st.divider()
+
+st.header("AURA System Diagnostics")
+
+st.caption(
+    "Run actual checks on the available AURA features."
+)
+
+if st.button(
+    "Run Complete Feature Health Check",
+    type="primary",
+    use_container_width=True,
+    key="aura_run_diagnostics"
+):
+
+    checks = []
+
+    def add_check(name, status, details):
+        checks.append({
+            "Feature": name,
+            "Status": status,
+            "Details": str(details)
+        })
+
+    # --------------------------------------------
+    # 1. VIDEO UPLOAD
+    # --------------------------------------------
+
+    videos = safe_list(uploaded_videos)
+
+    add_check(
+        "Video Upload",
+        "PASS" if videos else "WARN",
+        f"{len(videos)} uploaded video(s)"
+    )
+
+    # --------------------------------------------
+    # 2. VIDEO PROCESSING
+    # --------------------------------------------
+
+    meta = safe_dict(
+        st.session_state.get("analysis_meta")
+    )
+
+    if meta:
+        successful = meta.get(
+            "successful_videos", 0
+        )
+
+        failed = meta.get(
+            "failed_videos", 0
+        )
+
+        add_check(
+            "Video Processing",
+            "PASS" if successful > 0 else "FAIL",
+            f"{successful} successful, {failed} failed"
+        )
+    else:
+        add_check(
+            "Video Processing",
+            "WARN",
+            "No completed analysis session found."
+        )
+
+    # --------------------------------------------
+    # 3. OBJECT DETECTION
+    # --------------------------------------------
+
+    detector = globals().get(
+        "detect_frame_objects"
+    )
+
+    frames = safe_list(
+        st.session_state.get("semantic_frames")
+    )
+
+    if not AI_AVAILABLE:
+        add_check(
+            "Object Detection",
+            "WARN",
+            "Detection engine is unavailable."
+        )
+
+    elif not callable(detector):
+        add_check(
+            "Object Detection",
+            "FAIL",
+            "Detection function is missing."
+        )
+
+    elif not frames:
+        add_check(
+            "Object Detection",
+            "WARN",
+            "No frame available for testing."
+        )
+
+    else:
+        try:
+            sample = frames[0]
+
+            sample_image = (
+                sample.get("image")
+                if isinstance(sample, dict)
+                else None
+            )
+
+            if sample_image is None and isinstance(sample, dict):
+                sample_image = sample.get("frame")
+
+            if not safe_image(sample_image):
+                raise ValueError(
+                    "No valid test frame found."
+                )
+
+            detection_output = detector(
+                sample_image,
+                confidence
+            )
+
+            if (
+                isinstance(detection_output, tuple)
+                and len(detection_output) == 3
+            ):
+                _, detection_success, detection_error = (
+                    detection_output
+                )
+
+                add_check(
+                    "Object Detection",
+                    "PASS" if detection_success else "FAIL",
+                    (
+                        "Test inference completed."
+                        if detection_success
+                        else safe_text(detection_error)
+                    )
+                )
+            else:
+                add_check(
+                    "Object Detection",
+                    "WARN",
+                    "Unexpected detection response format."
+                )
+
+        except Exception as error:
+            add_check(
+                "Object Detection",
+                "FAIL",
+                safe_text(error)
+            )
+
+    # --------------------------------------------
+    # 4. SEMANTIC SEARCH
+    # --------------------------------------------
+
+    search_function = globals().get(
+        "unified_visual_search"
+    )
+
+    if not callable(search_function):
+        add_check(
+            "Semantic Search",
+            "FAIL",
+            "Search function unavailable."
+        )
+
+    elif not frames:
+        add_check(
+            "Semantic Search",
+            "WARN",
+            "No searchable frames available."
+        )
+
+    else:
+        try:
+            response = search_function(
+                "person",
+                frames=frames[:10],
+                maximum_results=3,
+                minimum_similarity=0.0
+            )
+
+            if response is None:
+                raise RuntimeError(
+                    "Search returned no response."
+                )
+
+            results = get_search_results(response)
+
+            add_check(
+                "Semantic Search",
+                "PASS",
+                f"Search executed; {len(results)} result(s)."
+            )
+
+        except Exception as error:
+            add_check(
+                "Semantic Search",
+                "FAIL",
+                safe_text(error)
+            )
+
+    # --------------------------------------------
+    # 5. FRAME GALLERY
+    # --------------------------------------------
+
+    gallery_frames = safe_list(
+        st.session_state.get("aura_frames")
+    )
+
+    valid_gallery = sum(
+        1
+        for item in gallery_frames
+        if isinstance(item, dict)
+        and safe_image(
+            item.get("image")
+            if item.get("image") is not None
+            else item.get("frame")
+        )
+    )
+
+    add_check(
+        "Frame Gallery",
+        "PASS" if valid_gallery else "WARN",
+        f"{valid_gallery} valid annotated frame(s)."
+    )
+
+    # --------------------------------------------
+    # 6. FRAME LIBRARY
+    # --------------------------------------------
+
+    valid_library = sum(
+        1
+        for item in frames
+        if isinstance(item, dict)
+        and safe_image(
+            item.get("image")
+            if item.get("image") is not None
+            else item.get("frame")
+        )
+    )
+
+    add_check(
+        "Frame Library",
+        "PASS" if valid_library else "WARN",
+        f"{valid_library} valid searchable frame(s)."
+    )
+
+    # --------------------------------------------
+    # 7. CSV EXPORT
+    # --------------------------------------------
+
+    try:
+        csv_output = create_detection_csv()
+
+        add_check(
+            "CSV Export",
+            "PASS" if isinstance(csv_output, bytes) else "FAIL",
+            f"{len(csv_output)} bytes generated."
+        )
+
+    except Exception as error:
+        add_check(
+            "CSV Export",
+            "FAIL",
+            safe_text(error)
+        )
+
+    # --------------------------------------------
+    # 8. PDF EXPORT
+    # --------------------------------------------
+
+    try:
+        pdf_output = create_pdf_report()
+
+        pdf_valid = (
+            isinstance(pdf_output, bytes)
+            and pdf_output.startswith(b"%PDF")
+        )
+
+        add_check(
+            "PDF Export",
+            "PASS" if pdf_valid else "FAIL",
+            (
+                f"{len(pdf_output)} bytes generated."
+                if pdf_valid
+                else "Invalid PDF output."
+            )
+        )
+
+    except Exception as error:
+        add_check(
+            "PDF Export",
+            "FAIL",
+            safe_text(error)
+        )
+
+    # --------------------------------------------
+    # 9. SEARCH RESULT EXPORT
+    # --------------------------------------------
+
+    try:
+        saved_results = safe_list(
+            st.session_state.get(
+                "semantic_search_results"
+            )
+        )
+
+        export_rows = build_search_export_rows(
+            saved_results
+        )
+
+        add_check(
+            "Search CSV Export",
+            "PASS",
+            f"{len(export_rows)} export record(s) prepared."
+        )
+
+    except Exception as error:
+        add_check(
+            "Search CSV Export",
+            "FAIL",
+            safe_text(error)
+        )
+
+    # --------------------------------------------
+    # 10. AURA ASSISTANT
+    # --------------------------------------------
+
+    assistant_function = globals().get("ask_aura")
+
+    if not AURA_BRAIN_AVAILABLE:
+        add_check(
+            "AURA Assistant",
+            "WARN",
+            "Assistant module unavailable."
+        )
+
+    elif not callable(assistant_function):
+        add_check(
+            "AURA Assistant",
+            "FAIL",
+            "Assistant function missing."
+        )
+
+    else:
+        try:
+            assistant_test = call_aura_assistant(
+                "Reply with a short system test confirmation.",
+                prepare_assistant_frames(maximum=3)
+            )
+
+            add_check(
+                "AURA Assistant",
+                "PASS" if assistant_test is not None else "FAIL",
+                "Assistant returned a response."
+                if assistant_test is not None
+                else "Assistant returned an empty response."
+            )
+
+        except Exception as error:
+            add_check(
+                "AURA Assistant",
+                "FAIL",
+                safe_text(error)
+            )
+
+    # --------------------------------------------
+    # 11. MULTI-VIDEO PROCESSING
+    # --------------------------------------------
+
+    if meta.get("total_videos", 0) >= 2:
+        multi_success = (
+            meta.get("successful_videos", 0) >= 2
+        )
+
+        add_check(
+            "Multi-video Processing",
+            "PASS" if multi_success else "WARN",
+            "Multiple videos processed."
+            if multi_success
+            else "Multiple videos were not all processed successfully."
+        )
+    else:
+        add_check(
+            "Multi-video Processing",
+            "WARN",
+            "Upload and process at least two videos to verify this feature."
+        )
+
+    # --------------------------------------------
+    # SAVE DIAGNOSTIC RESULTS
+    # --------------------------------------------
+
+    st.session_state[
+        "aura_diagnostic_results"
+    ] = checks
+
+
+# ============================================================
+# 30. DISPLAY DIAGNOSTIC RESULTS
+# ============================================================
+
+diagnostic_results = safe_list(
+    st.session_state.get(
+        "aura_diagnostic_results"
+    )
+)
+
+if diagnostic_results:
+
+    diagnostic_df = pd.DataFrame(
+        diagnostic_results
+    )
+
+    passed = sum(
+        item["Status"] == "PASS"
+        for item in diagnostic_results
+    )
+
+    failed = sum(
+        item["Status"] == "FAIL"
+        for item in diagnostic_results
+    )
+
+    warnings = sum(
+        item["Status"] == "WARN"
+        for item in diagnostic_results
+    )
+
+    st.subheader("Diagnostic Results")
+
+    col1, col2, col3 = st.columns(3)
+
+    col1.metric("Passed", passed)
+    col2.metric("Failed", failed)
+    col3.metric("Warnings", warnings)
+
+    st.dataframe(
+        diagnostic_df,
+        use_container_width=True,
+        hide_index=True
+    )
+
+    if failed == 0 and warnings == 0:
+        st.success(
+            "All executed feature checks passed."
+        )
+    elif failed > 0:
+        st.error(
+            "Some features failed. Review the diagnostic details."
+        )
+    else:
+        st.warning(
+            "Some features need additional testing."
+        )
 
 
