@@ -688,7 +688,7 @@ def apply_aura_theme():
     )
 
 
-#apply_aura_theme()
+apply_aura_theme()
 
 
 # ============================================================
