@@ -64,17 +64,24 @@ def fuse_candidate(
             f"{key}_evidence"
         )
 
-        if (
-            isinstance(report, dict)
-            and report.get("available") is True
-        ):
+       if (
+    isinstance(report, dict)
+    and report.get("available") is True
+):
 
-            score = report.get("score")
+    score = report.get("score")
 
-            if score is not None:
-                evidence[key] = _clamp(
-                    _number(score)
-                )
+    if score is not None:
+
+        parsed_score = _number(
+            score,
+            default=None,
+        )
+
+        if parsed_score is not None:
+            evidence[key] = _clamp(
+                parsed_score
+            ) 
 
     active_weight = sum(
         max(0.0, _number(weights.get(key)))
