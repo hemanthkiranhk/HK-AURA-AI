@@ -1212,7 +1212,7 @@ ANALYSIS_AVAILABLE = (
 )
 
 analyse_button = st.button(
-    "Start AURA Video Analysis",
+    "Continue to AURA",
     type="primary",
     use_container_width=True,
     disabled=(
@@ -1220,7 +1220,7 @@ analyse_button = st.button(
         or not ANALYSIS_AVAILABLE
     ),
     key="aura_start_processing"
-)
+    )
 
 if analyse_button:
 
