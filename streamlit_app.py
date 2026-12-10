@@ -860,10 +860,14 @@ with st.sidebar:
 
 
 # ============================================================
-# 10. SIDEBAR SYSTEM MONITOR
+# SECTION 10 — AURA SIDEBAR SYSTEM MONITOR
 # ============================================================
 
 with st.sidebar:
+
+    # --------------------------------------------------------
+    # SIDEBAR HEADER
+    # --------------------------------------------------------
 
     st.markdown(
         """
@@ -886,17 +890,21 @@ with st.sidebar:
             </div>
         </div>
         """,
-        unsafe_allow_html=True
+        unsafe_allow_html=True,
     )
 
     st.divider()
+
+    # --------------------------------------------------------
+    # SYSTEM MONITOR
+    # --------------------------------------------------------
 
     st.subheader("System Monitor")
 
     status_items = [
         ("Object Detection", AI_AVAILABLE),
         ("Semantic Search", SEMANTIC_AVAILABLE),
-        ("AURA Assistant", AURA_BRAIN_AVAILABLE)
+        ("AURA Assistant", AURA_BRAIN_AVAILABLE),
     ]
 
     for label, available in status_items:
@@ -908,24 +916,32 @@ with st.sidebar:
 
     st.divider()
 
+    # --------------------------------------------------------
+    # SESSION INFORMATION
+    # --------------------------------------------------------
+
     st.subheader("Session Information")
 
     st.metric(
         "Object Observations",
-        len(st.session_state.get("aura_rows", []))
+        len(st.session_state.get("aura_rows", [])),
     )
 
     st.metric(
         "Searchable Frames",
-        len(st.session_state.get("semantic_frames", []))
+        len(st.session_state.get("semantic_frames", [])),
     )
 
     st.metric(
         "Search Results",
-        len(st.session_state.get("semantic_search_results", []))
+        len(st.session_state.get("semantic_search_results", [])),
     )
 
     st.divider()
+
+    # --------------------------------------------------------
+    # PRIVACY NOTICE
+    # --------------------------------------------------------
 
     st.caption(
         "AURA analyses observable visual information "
@@ -933,6 +949,10 @@ with st.sidebar:
     )
 
     st.divider()
+
+    # --------------------------------------------------------
+    # BRAND FOOTER
+    # --------------------------------------------------------
 
     st.markdown(
         """
@@ -971,8 +991,12 @@ with st.sidebar:
             | VERSION 10.0
         </div>
         """,
-        unsafe_allow_html=True
-)
+        unsafe_allow_html=True,
+    )
+
+# ============================================================
+# END SECTION 10
+# ============================================================
 
 # ============================================================
 # 11. MAIN VIDEO UPLOAD
