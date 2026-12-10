@@ -798,7 +798,6 @@ with st.sidebar:
 
     # Keep your existing sidebar controls below this line.
 with st.sidebar:
-    
     st.markdown(
     """
     <div style="
@@ -807,7 +806,7 @@ with st.sidebar:
         letter-spacing:2px;
         color:#EAF2FF;
     ">
-        HK AURA AI 
+        HK HYPERTECH
     </div>
 
     <div style="
@@ -826,18 +825,11 @@ with st.sidebar:
     ">
         One Vision. One Intelligence.
     </div>
-
-    <div style="
-        font-size:10px;
-        color:#71839F;
-        margin-top:14px;
-    ">
-        PROFESSIONAL VISUAL ANALYSIS PLATFORM
-        | VERSION 10.0
-    </div>
     """,
     unsafe_allow_html=True
-)
+    )
+    
+
 
 
 
