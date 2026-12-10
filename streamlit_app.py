@@ -926,7 +926,20 @@ uploaded_videos = st.file_uploader(
     key="aura_video_uploader",
     help="Supported formats: MP4, MOV and AVI."
 )
+if uploaded_videos:
 
+    st.success(
+        f"{len(uploaded_videos)} video(s) uploaded successfully."
+    )
+
+    st.subheader("Uploaded Videos")
+
+    for video in uploaded_videos:
+
+        st.write(f"📹 {video.name}")
+
+        st.video(video)
+        
 if uploaded_videos:
 
     valid_videos = []
