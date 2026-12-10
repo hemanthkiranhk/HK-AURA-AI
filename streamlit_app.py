@@ -745,6 +745,15 @@ render_brand_header()
 
 with st.sidebar:
 
+    # Your existing navigation controls
+
+    # Your existing video uploader
+
+    # Your existing settings
+
+    st.divider()
+
+    # HK AURA AI branding at the bottom
     st.markdown(
         """
         <div style="
@@ -755,6 +764,7 @@ with st.sidebar:
         ">
             HK HYPERTECH
         </div>
+
         <div style="
             font-size:18px;
             font-weight:700;
@@ -763,6 +773,7 @@ with st.sidebar:
         ">
             AURA AI
         </div>
+
         <div style="
             font-size:12px;
             color:#A8B8D0;
@@ -770,6 +781,7 @@ with st.sidebar:
         ">
             One Vision. One Intelligence.
         </div>
+
         <div style="
             font-size:10px;
             color:#71839F;
