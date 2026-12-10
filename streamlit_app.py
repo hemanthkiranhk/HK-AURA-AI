@@ -837,26 +837,8 @@ with st.sidebar:
     </div>
     """,
     unsafe_allow_html=True
-    )
+)
 
-    st.markdown(
-        """
-        <div style="padding:10px 0;">
-            <div style="
-                font-size:21px;
-                font-weight:800;
-                color:#EAF2FF;
-                letter-spacing:1px;
-            ">
-                AURA CONTROL
-            </div>
-            <div style="
-                color:#8197B4;
-                font-size:11px;
-                letter-spacing:1px;
-            ">
-                HK HYPERTECH | VERSION 10.0
-            </div>
 
 
 # ============================================================
@@ -870,30 +852,27 @@ with st.sidebar:
     # --------------------------------------------------------
 
     st.markdown(
-        """
-        <div style="padding:10px 0;">
-            <div style="
-                font-size:21px;
-                font-weight:800;
-                color:#EAF2FF;
-                letter-spacing:1px;
-            ">
-                AURA CONTROL
-            </div>
-
-            <div style="
-                color:#8197B4;
-                font-size:11px;
-                letter-spacing:1px;
-            ">
-                HK HYPERTECH | VERSION 10.0
-            </div>
-        </div>
-        """,
-        unsafe_allow_html=True,
+    """
+    <div style="font-size:22px;font-weight:800;
+                letter-spacing:2px;color:#EAF2FF;">
+        HK AURA AI
+    </div>
+    <div style="font-size:18px;font-weight:700;
+                color:#8CB8FF;margin-top:5px;">
+        AURA AI
+    </div>
+    <div style="font-size:12px;color:#A8B8D0;
+                margin-top:8px;">
+        One Vision. One Intelligence.
+    </div>
+    <div style="font-size:10px;color:#71839F;
+                margin-top:14px;">
+        PROFESSIONAL VISUAL ANALYSIS PLATFORM | VERSION 10.0
+    </div>
+    """,
+    unsafe_allow_html=True,
     )
-
-    st.divider()
+    
 
     # --------------------------------------------------------
     # SYSTEM MONITOR
